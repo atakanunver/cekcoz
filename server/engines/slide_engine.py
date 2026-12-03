@@ -16,8 +16,8 @@ FONT_DIR = Path("/usr/share/fonts/truetype/dejavu")
 PAD = 1.5
 MARGIN = 120
 SAFE_H = H - 220  # alttaki 220 px istemci düğmelerine ayrılmış: içerik burayı aşmaz
-SORU_MAX = (int(W * 0.28), int(H * 0.30))  # sağ üstteki soru görseli kutusu
-SORU_KENAR = 40
+SORU_KENAR = 40  # soru görseli sağ yarıda; kenar boşluğu
+SORU_BOX = (W // 2 - 2 * SORU_KENAR, SAFE_H - 2 * SORU_KENAR)  # sağ yarı, üstten SAFE_H'ye kadar
 
 _MATH_SUBS = [(r"\\left|\\right|\\,|\;|\\!", ""), (r"\\quad|\\qquad", "  "), (r"\\cdot", "·"), (r"\\times", "×"),
               (r"\\pm", "±"), (r"\\neq", "≠"), (r"\\leq?", "≤"), (r"\\geq?", "≥"), (r"\\Rightarrow", "⇒"),
@@ -42,33 +42,41 @@ def wrap(draw, text: str, font, max_w: int) -> list[str]:
         cur = ""
         for word in para.split():
             trial = f"{cur} {word}".strip()
-            if draw.textlength(trial, font=font) <= max_w or not cur:
+            if draw.textlength(trial, font=font) <= max_w:
                 cur = trial
-            else:
+                continue
+            if cur:
                 lines.append(cur)
-                cur = word
+            cur = word
+            while draw.textlength(cur, font=font) > max_w and len(cur) > 1:  # boşluksuz uzun söz: karakterden kır
+                k = len(cur) - 1
+                while k > 1 and draw.textlength(cur[:k], font=font) > max_w:
+                    k -= 1
+                lines.append(cur[:k])
+                cur = cur[k:]
         lines.append(cur)
     return lines
 
 
 def soru_gorseli(path: Path) -> Image.Image | None:
-    """workdir/soru.jpg -> beyaz çerçeveli, kutuya sığan küçük görsel; yoksa/okunamazsa None."""
+    """workdir/soru.jpg -> beyaz çerçeveli, sağ yarıya sığan en büyük görsel; yoksa/okunamazsa None."""
     try:
         with Image.open(path) as im:
             im = im.convert("RGB")
-        im.thumbnail(SORU_MAX, Image.LANCZOS)
+        k = min((SORU_BOX[0] - 6) / im.width, (SORU_BOX[1] - 6) / im.height)
+        im = im.resize((max(1, int(im.width * k)), max(1, int(im.height * k))), Image.LANCZOS)
         return ImageOps.expand(im, border=3, fill="white")
     except (OSError, ValueError):
         return None
 
 
-def fit_block(draw, text: str, bold: bool, size: int, min_size: int, max_w: int, max_h: int):
-    """Sığana kadar punto küçültür; (satırlar, font, satır_yüksekliği)."""
+def fit_block(draw, text: str, bold: bool, size: int, min_size: int, max_w: int, max_h: int, single: bool = False):
+    """Sığana kadar punto küçültür; (satırlar, font, satır_yüksekliği). single: tek satır sığana kadar küçült."""
     while True:
         font = _font(bold, size)
         lines = wrap(draw, text, font, max_w)
         lh = int(size * 1.3)
-        if len(lines) * lh <= max_h or size <= min_size:
+        if (len(lines) * lh <= max_h and (not single or len(lines) == 1)) or size <= min_size:
             if len(lines) * lh > max_h:  # son çare: kes
                 lines = lines[:max(1, max_h // lh)]
                 lines[-1] = lines[-1].rstrip() + " …"
@@ -77,39 +85,41 @@ def fit_block(draw, text: str, bold: bool, size: int, min_size: int, max_w: int,
 
 
 def draw_block(draw, y: int, text: str, color: str, bold: bool, size: int, min_size: int, max_h: int,
-               center: bool = False, right: int = W - MARGIN) -> int:
-    """right: metin sütununun sağ sınırı (soru görseli varsa görselin soluna iner)."""
-    lines, font, lh = fit_block(draw, text, bold, size, min_size, right - MARGIN, max_h)
+               center: bool = False, right: int = W - MARGIN, left: int = MARGIN, single: bool = False) -> int:
+    """left/right: metin sütununun sınırları (soru görseli varsa sol yarıya iner)."""
+    lines, font, lh = fit_block(draw, text, bold, size, min_size, right - left, max_h, single)
     for line in lines:
-        x = MARGIN + (right - MARGIN - draw.textlength(line, font=font)) / 2 if center else MARGIN
+        x = left + (right - left - draw.textlength(line, font=font)) / 2 if center else left
         draw.text((x, y), line, font=font, fill=color)
         y += lh
     return y
 
 
 def make_card(path: Path, solution: Solution, idx: int | None, verified: bool, soru: Image.Image | None = None) -> None:
-    """idx None -> son cevap kartı. soru: sağ üst köşeye konan soru görseli."""
+    """idx None -> son cevap kartı. soru: sağ yarıya konan soru görseli; çözüm sol yarıda."""
     img = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(img)
     n = len(solution.steps)
-    right = W - MARGIN
+    left, right = MARGIN, W - MARGIN
     if soru is not None:
-        img.paste(soru, (W - SORU_KENAR - soru.width, SORU_KENAR))
-        right = W - SORU_KENAR - soru.width - 40
-    draw_block(d, 40, f"{solution.subject} · {solution.topic}", MUTED, False, 34, 24, 50, right=right)
-    d.line([(MARGIN, 100), (right, 100)], fill=MUTED, width=2)
+        left, right = SORU_KENAR + 20, W // 2 - SORU_KENAR
+        img.paste(soru, (W // 2 + (W // 2 - soru.width) // 2, SORU_KENAR))
+    draw_block(d, 40, f"{solution.subject} · {solution.topic}", MUTED, False, 34, 24, 50, right=right, left=left)
+    d.line([(left, 100), (right, 100)], fill=MUTED, width=2)
     if idx is None:
-        y = draw_block(d, 260, "Cevap", FG, True, 64, 64, 90, center=True, right=right)
-        draw_block(d, y + 40, solution.final_answer, ACCENT, True, 96, 40, SAFE_H - y - 60, center=True, right=right)
+        y = draw_block(d, 260, "Cevap", FG, True, 64, 64, 90, center=True, right=right, left=left)
+        draw_block(d, y + 40, solution.final_answer, ACCENT, True, 96, 40, SAFE_H - y - 60, center=True,
+                   right=right, left=left, single=soru is not None)
     else:
         st = solution.steps[idx]
-        y = draw_block(d, 150, f"{idx + 1}/{n}  {st.title}", ACCENT, True, 68, 40, 160, right=right)
+        y = draw_block(d, 150, f"{idx + 1}/{n}  {st.title}", ACCENT, True, 68, 40, 160, right=right, left=left)
         y += 30
         if st.math:
-            y = draw_block(d, y, plain_math(st.math), FG, True, 80, 36, 280, right=right) + 30
-        draw_block(d, y, st.explanation, FG, False, 50, 28, SAFE_H - y - 20, right=right)
-    if not verified:  # sol üstte, ayraç çizgisinin altında (sağ üst soru görseline ayrıldı)
-        d.text((MARGIN, 108), "Doğrulanmadı — öğretmen kontrolü önerilir", font=_font(False, 26), fill=WARN)
+            y = draw_block(d, y, plain_math(st.math), FG, True, 80, 36, 280, right=right, left=left,
+                           single=soru is not None) + 30
+        draw_block(d, y, st.explanation, FG, False, 50, 28, SAFE_H - y - 20, right=right, left=left)
+    if not verified:  # sol üstte, ayraç çizgisinin altında
+        d.text((left, 108), "Doğrulanmadı — öğretmen kontrolü önerilir", font=_font(False, 26), fill=WARN)
     img.save(path)
 
 

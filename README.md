@@ -47,7 +47,7 @@ Sıfırdan kurulum: sistem paketleri (`libcairo2-dev libpango1.0-dev texlive-lat
 Kurulum Farabi'den: `SSHPASS=<parola> client/kur_fenlab.sh` → `~/cekcoz-istemci` (wheelhouse ile çevrimdışı venv) + `~/.config/autostart/cekcoz.desktop`. Ayar `~/.config/cekcoz/ayar.json`.
 Durumlar: kırmızı hazır · sarı işleniyor · yeşil video hazır · turuncu hata. Uzun basma: konumu sıfırla / kapat.
 Dokununca simge listesi: ▶ Son video · ✂ Soru seç (donmuş ekranda parmakla çerçeve → ✓ Çöz; Tüm ekran / İptal) · 🕘 Geçmiş (bu tahtanın videoları, soru resmi, 👍/👎, dokun → oynat) · ✕.
-Oynatıcı (`client/adim.lua`, mpv): video akar, alt bant hep görünür: ◀ Önceki · ⟲ Tekrar · ⏸ Dur/▶ Devam · 👍 Beğen · 👎 Beğenme (yanlış/eksik) · ✕ Kapat. Videoda sağ üstte soru resmi; alt %20 bant için boş.
+Oynatıcı (`client/adim.lua`, mpv): video akar, alt bant hep görünür: ◀ Önceki · ⟲ Tekrar · ⏸ Dur/▶ Devam · 👍 Beğen · 👎 Beğenme (yanlış/eksik) · ✕ Kapat. Videoda sağ yarı soru resmi, sol yarı çözüm (resim yoksa tam genişlik); alt %20 bant için boş.
 Saklama: 👎 1 gün sonra, işaretsiz RETENTION_DAYS (7) sonra silinir; 👍 silinmez.
 
 ## Sorun giderme

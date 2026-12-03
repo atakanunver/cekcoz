@@ -19,8 +19,9 @@ ACCENT = "#FFD60A"
 FONT = "DejaVu Sans"
 MAX_W = 12.6
 FLOOR = -2.3  # alttaki 220 px (1.63 birim) istemci düğmelerine ayrılmış: içerik y < FLOOR'a inmez
-SORU_W, SORU_H, SORU_KENAR = 0.28 * 14.2222, 0.30 * 8.0, 0.25  # sağ üst soru görseli kutusu (birim)
-CX = 0.0  # içerik sütununun merkez x'i; soru görseli varsa sola kayar, MAX_W daralır
+SORU_KENAR = 0.3  # soru görseli sağ yarıda; kenar boşluğu (birim)
+CX = 0.0  # içerik sütununun merkez x'i; soru görseli varsa sol yarının merkezine kayar, MAX_W daralır
+TOP = 0.5  # başlığın üst kenar boşluğu; soru görseli varsa "doğrulanmadı" notuna yer açmak için artar
 
 
 def place_below(extra, ref):
@@ -87,24 +88,24 @@ def items_of(step):
 
 
 def soru_ekle(scene):
-    """workdir/soru.jpg varsa sağ üste beyaz çerçeveli koyar; içerik sütununu görselin soluna daraltır."""
-    global MAX_W, CX
+    """workdir/soru.jpg varsa sağ yarıya (üstten FLOOR'a kadar) sığdırır; çözüm sol yarıya daralır."""
+    global MAX_W, CX, TOP
     path = Path(__file__).parent / "soru.jpg"
     if not path.is_file():
         return
+    half = config.frame_width / 2
     try:
         img = ImageMobject(str(path))
-        img.scale_to_fit_width(SORU_W)
-        if img.height > SORU_H:
-            img.scale_to_fit_height(SORU_H)
-        img.to_corner(UR, buff=SORU_KENAR)
+        box_w, box_h = half - 2 * SORU_KENAR, config.frame_height / 2 - SORU_KENAR - FLOOR
+        img.scale(min(box_w / img.width, box_h / img.height))
+        img.move_to(RIGHT * (half / 2) + UP * (config.frame_height / 2 - SORU_KENAR - img.height / 2))
         frame = SurroundingRectangle(img, color=WHITE, buff=0, stroke_width=2)
     except Exception:
         return
     scene.add(img, frame)
-    left = img.get_left()[0] - 0.3
-    MAX_W = min(MAX_W, left + config.frame_width / 2 - 0.4)
-    CX = (left - config.frame_width / 2 + 0.4) / 2
+    MAX_W = half - 2 * SORU_KENAR
+    CX = -half / 2
+    TOP = 0.75
 
 
 class CozumSahnesi(VoiceoverScene):
@@ -118,18 +119,18 @@ class CozumSahnesi(VoiceoverScene):
         soru_ekle(self)
         if not data["verification"]["verified"]:
             notice = Text("Doğrulanmadı — öğretmen kontrolü önerilir", font=FONT, font_size=22, color="#FFA94D")
-            notice.to_corner(UL, buff=0.12)
+            notice.to_corner(UL, buff=0.3 if TOP > 0.5 else 0.12)
             self.add(notice)
         title = prev = expl = None
         chapters = []
         for i, st in enumerate(steps):
             new_title = fit(Text(f"{i + 1}/{n}  {st['title']}", font=FONT, font_size=52, color=ACCENT), max_h=0.9)
-            new_title.move_to(RIGHT * CX).to_edge(UP, buff=0.5)
+            new_title.move_to(RIGHT * CX).to_edge(UP, buff=TOP)
             vtype, math = st["visual_type"], st["math"]
             main = extra = graph = None
             if vtype in ("text", "list"):
                 if vtype == "list":
-                    rows = [Text("• " + textwrap.fill(p, 55), font=FONT, font_size=40, color=FG, line_spacing=0.9)
+                    rows = [Text("• " + textwrap.fill(p, int(55 * MAX_W / 12.6)), font=FONT, font_size=40, color=FG, line_spacing=0.9)
                             for p in items_of(st)]
                     main = fit(VGroup(*rows).arrange(DOWN, aligned_edge=LEFT, buff=0.35), max_h=4.3)
                 else:

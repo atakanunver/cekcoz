@@ -57,17 +57,17 @@ def test_slayt_tarih(fake_tts, tmp_path):
     assert abs(ch[1] - (1.5 + 1.5)) < 0.05  # ses 1,5 sn + 1,5 sn bekleme
 
 
-def test_slayt_soru_gorseli_sag_ustte(fake_tts, tmp_path):
+def test_slayt_soru_gorseli_sag_yarida(fake_tts, tmp_path):
     from PIL import Image
     w = tmp_path / "w"
     w.mkdir()
-    Image.new("RGB", (800, 300), "#FF0000").save(w / "soru.jpg")
+    Image.new("RGB", (700, 1000), "#FF0000").save(w / "soru.jpg")  # dikey: yükseklik SAFE_H ile sınırlı
     slide_engine.render_slides(load("tarih"), w)
     kart = Image.open(w / "cards" / "card_0.png")
-    kirmizi = [x for x in range(slide_engine.W) if kart.getpixel((x, 100))[0] > 240 and kart.getpixel((x, 100))[1] < 15]
-    assert kirmizi and max(kirmizi) > 1750  # sağ üstte görsel
-    assert max(kirmizi) - min(kirmizi) <= slide_engine.W * 0.28
-    assert min(kirmizi) > 1200
+    kirmizi = [y for y in range(slide_engine.H) if kart.getpixel((1400, y))[0] > 240 and kart.getpixel((1400, y))[1] < 15]
+    assert kirmizi and min(kirmizi) < 60 and max(kirmizi) < slide_engine.SAFE_H  # üstten başlar, alt bant boş
+    assert max(kirmizi) - min(kirmizi) > slide_engine.SAFE_H * 0.85  # sağ yarıda büyük
+    assert not any(kart.getpixel((x, 300))[0] > 240 and kart.getpixel((x, 300))[1] < 15 for x in range(960))  # sol yarıda yok
 
 
 def test_slayt_soru_gorseli_yoksa_eski_duzen(fake_tts, tmp_path):
