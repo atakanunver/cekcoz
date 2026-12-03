@@ -1,5 +1,27 @@
 # cekcoz — Tahtada "çek, çöz" video çözüm sistemi
 
+> **MEB akıllı tahtaları (Vestel, Pardus ETAP) için tek dokunuşla soru çözüm videosu.**
+> Öğretmen tahtadaki soruyu parmağıyla çerçeveler; birkaç on saniye sonra Türkçe seslendirilmiş, adım adım animasyonlu çözüm videosu tahtada oynar.
+
+| Çözüm videosu: sol yarı çözüm, sağ yarı öğretmenin seçtiği soru | Cevap ekranı |
+|---|---|
+| ![Adım ekranı](docs/ekranlar/video-adim.png) | ![Cevap ekranı](docs/ekranlar/video-cevap.png) |
+
+| Butona dokun: simge listesi | Soruyu parmakla seç | Geçmiş videolar, 👍/👎 |
+|---|---|---|
+| ![Menü](docs/ekranlar/tahta-menu.png) | ![Soru seç](docs/ekranlar/tahta-soru-sec.png) | ![Geçmiş](docs/ekranlar/tahta-gecmis.png) |
+
+### Öne çıkanlar
+- **Tek dokunuş:** tahtada yüzen yuvarlak buton → ✂ Soru seç → ✓ Çöz. Ders akarken sunucu arka planda çalışır; buton yeşile dönünce video hazır.
+- **Doğru çözüm önce:** görsel soru güçlü vision modelleriyle (yedekli model sırası) okunur; matematikte cevap **SymPy ile bağımsız doğrulanır**, doğrulanamazsa videoda "Doğrulanmadı" yazar. Okunamayan soru için çözüm uydurulmaz.
+- **Manim animasyonu + Türkçe ses:** Matematik/Fizik/Kimya için formüllü animasyon, sözel dersler için slayt video; yerel Türkçe TTS ile seslendirme.
+- **Adım adım kontrol:** video bölümlere ayrılır; ◀ Önceki · ⟲ Tekrar · ⏸ Dur · 👍 · 👎 · ✕ butonları her zaman görünür.
+- **Öğretmen geri bildirimi:** 👎 "yanlış/eksik çözdü" demektir, loglara ve veritabanına işlenir; 👎 videolar 1 gün sonra silinir, 👍 videolar saklanır.
+- **Gizlilik:** yalnız öğretmenin seçtiği bölge sunucuya gider; tahta istemcisi hafiftir (≈65 MB RAM), eski i3 tahtalarda çalışır.
+- **Ölçülebilir:** her işin her aşaması (`vision`, `tts`, `render`, `mux`) süresiyle loglanır.
+
+Anahtar kelimeler: MEB, akıllı tahta, Vestel, Pardus ETAP, Manim, yapay zekâ, soru çözümü, eğitim teknolojisi, Türkçe TTS.
+
 Öğretmen tahtadaki yüzer butona dokunur → ekran görüntüsü sunucuya gider → sunucu soruyu okur, çözer, (matematikte SymPy ile) doğrular, Türkçe seslendirilmiş MP4 üretir → buton yeşile döner → dokununca video `mpv` ile tam ekran oynar. Ders hiç beklemez.
 
 Bağımsız projedir; Farabi/NOVA koduna bağlı değildir, onların servislerini yalnız HTTP ile kullanır. Ollama kullanmaz. API anahtarsızdır (kullanıcı kararı, 2026-12-03).
