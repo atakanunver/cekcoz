@@ -31,3 +31,7 @@ Neden: Yerel `farabi:latest` Manim 0.22 API'sini uydurdu (2 onarımda düzelmedi
 ## 2026-12-03 - Adım adım oynatma: MP4 bölümleri + mpv Lua
 Ne yapıldı: Sunucu her adımı MP4 CHAPTER olarak işaretler (şablon `renderer.time` kaydeder, slayt süreleri bilir); istemci `adim.lua` sıradaki bölüme 0,15 sn kala durur, alt bantta Önceki/Tekrar/Devam/Kapat. TTS hızı 0.85 + adım sonu 1,5 sn bekleme.
 Neden: Öğretmen geri bildirimi: anlatım hızlı, adımlara geri dönmek istiyor. Bölüm sınırında durmak bir sonraki adımın ilk karesini gösteriyordu; sınırdan hemen önce durmak biten adımı ekranda tutar. Whisper testinde 1.0 hızda "x" yutuluyordu, 0.85'te kayıp yok.
+
+## 2026-12-03 - Soru çözümü gemini-4-hydrogen-xhigh'e taşındı
+Ne yapıldı: `VISION_MODELS` = gemini-4-hydrogen-xhigh → copilot/gemini-4-hydrogen → copilot/claude-sonnet-5.5 → gpt-6-luna (son yedek).
+Neden: Öğretmen tahtada gpt-6-luna'nın yanlış çözdüğü soruyu bildirdi (8 eş dikdörtgen: 48 dedi, doğrusu 36). Aynı iki geometri sorusunda ilk üç model 3/3 doğru (güven ≥0.8); gpt-6-luna 2 denemede bir doğru, bir boş cevap. gpt-6.x-sol/astra CLIProxy'de 503.
