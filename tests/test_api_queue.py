@@ -1,3 +1,4 @@
+import os
 import sys
 import subprocess
 import time
@@ -176,3 +177,65 @@ def test_startup_recovers_unexpired_processing(client):
     db.claim_job()  # attempts=2
     db.recover_expired(all_processing=True)
     assert db.get_job(a)["status"] == "failed"
+
+
+def _bitmis_is(client):
+    jid = post_img(client).json()["job_id"]
+    assert work_one()["status"] == "completed"
+    return jid
+
+
+def test_asama_loglari_ve_sureler(client, caplog):
+    caplog.set_level("INFO")
+    jid = _bitmis_is(client)
+    meta = client.get(f"/api/video/{jid}/bilgi").json()
+    assert {"vision", "toplam"} <= set(meta["sureler"]) and meta["sureler"]["toplam"] >= 0
+    assert meta["resolution"] == "1920x1080" and meta["subject"] == "Matematik"
+    satirlar = [r.getMessage() for r in caplog.records if "aşama=" in r.getMessage()]
+    assert any(s.startswith(f"job {jid[:8]} aşama=vision süre=") for s in satirlar)
+    assert any("aşama=toplam" in s for s in satirlar)
+    assert (get_settings().OUTPUT_DIR / f"{jid}.json").is_file()
+
+
+def test_hata_logu(client, caplog):
+    def bozuk(_p):
+        raise RuntimeError("patladı")
+    jid = post_img(client).json()["job_id"]
+    run_job(db.claim_job(), Context(bozuk, fake_render, "fake"))
+    assert any(f"job {jid[:8]} HATA aşama=vision süre=" in r.getMessage() and r.levelname == "WARNING"
+               for r in caplog.records)
+
+
+def test_geri_bildirim(client, caplog):
+    jid = _bitmis_is(client)
+    assert client.get("/api/gecmis").json()[0]["geri_bildirim"] is None
+    r = client.post(f"/api/geri-bildirim/{jid}", json={"tur": "yanlis", "not": "cevap 3 olmalı"})
+    assert r.status_code == 200 and r.json() == {"ok": True}
+    assert client.post(f"/api/geri-bildirim/{jid}", json={"tur": "yanlis"}).status_code == 200  # idempotent
+    assert client.get("/api/gecmis").json()[0]["geri_bildirim"] == "yanlis"
+    assert any("GERI BILDIRIM" in r.getMessage() and f"job={jid}" in r.getMessage() for r in caplog.records)
+    assert client.post("/api/geri-bildirim/yok", json={"tur": "yanlis"}).status_code == 404
+    assert client.post(f"/api/geri-bildirim/{jid}", json={"tur": "doğru"}).status_code in (400, 422)
+    assert client.post(f"/api/geri-bildirim/{jid}", json={"tur": "yanlis", "not": "x" * 501}).status_code in (400, 422)
+
+
+def test_geri_bildirim_token(client, env):
+    env.setenv("API_TOKEN", "gizli")
+    get_settings.cache_clear()
+    assert client.post("/api/geri-bildirim/x", json={"tur": "yanlis"}).status_code == 401
+
+
+def test_temizlik_geri_bildirimli_isi_silmez(client):
+    from server.utils.files import cleanup_old
+    s = get_settings()
+    a, b = _bitmis_is(client), _bitmis_is(client)
+    db.save_feedback(a, "yanlis", None)
+    dosyalar = []
+    for jid in (a, b):
+        for p in (s.OUTPUT_DIR / f"{jid}.mp4", s.OUTPUT_DIR / f"{jid}.json", s.TEMP_DIR / "uploads" / f"{jid}.png"):
+            p.parent.mkdir(parents=True, exist_ok=True)
+            p.touch()
+            os.utime(p, (1, 1))
+            dosyalar.append(p)
+    cleanup_old()
+    assert all(p.exists() for p in dosyalar[:3]) and not any(p.exists() for p in dosyalar[3:])

@@ -40,7 +40,7 @@ Sıfırdan kurulum: sistem paketleri (`libcairo2-dev libpango1.0-dev texlive-lat
 Önemli anahtarlar: `LLM_BASE_URL`, `LLM_API_KEY` (CLIProxy istemci anahtarı), `VISION_MODELS` (virgüllü yedek sırası), `CODEGEN_MODELS` (yedek Manim kodu için CLIProxy modelleri), `TTS_URL`, `TTS_SPEED` (varsayılan 0.85), `MAX_WORKERS`, `JOB_TIMEOUT`, `API_TOKEN` (doluysa istemci `X-Token` gönderir), `RETENTION_DAYS`. Boş değer = varsayılan.
 
 ## API
-`POST /api/coz` (multipart `image`, `tahta_id`, `istek_id`) · `GET /api/durum/{id}` · `GET /api/video/{id}` (Range) · `GET /api/video/{id}/bilgi` · `GET /api/gecmis` · `DELETE /api/is/{id}` · `GET /api/saglik`
+`POST /api/coz` (multipart `image`, `tahta_id`, `istek_id`) · `GET /api/durum/{id}` · `GET /api/video/{id}` (Range) · `GET /api/video/{id}/bilgi` · `POST /api/geri-bildirim/{id}` (JSON `{"tur":"yanlis","not":"..."}`, ≤500 kr; aynı iş için tekrar = güncelleme; `/api/gecmis` her işte `geri_bildirim` gösterir) · `GET /api/gecmis` · `DELETE /api/is/{id}` · `GET /api/saglik`
 
 ## Tahta istemcisi (fenlab)
 `client/` — PyQt6, yalnız ekran görüntüsü + HTTP; ağır iş yok (RSS ~65 MB, boşta CPU ~0).
@@ -49,7 +49,9 @@ Durumlar: kırmızı hazır · sarı işleniyor · yeşil video hazır · turunc
 Adım adım oynatma (`client/adim.lua`, mpv): video her adım (MP4 bölümü) sonunda durur; alttaki bantta ◀ Önceki · ⟲ Tekrar · ▶ Devam · ✕ Kapat. Oynarken ekrana dokunmak da duraklatır. Sunucu videonun alt %20'sini bu bant için boş bırakır.
 
 ## Sorun giderme
-- `journalctl -u cekcoz-worker -f` — "vision model düştü" = o model 429/503 verdi, sıradakine geçildi.
+- `journalctl -u cekcoz-worker -f` — `vision model=<m> süre=.. sonuç=HTTP 503` (WARNING) = o model düştü, sıradakine geçildi.
+- "Neden bu kadar bekledik?": `journalctl -u cekcoz-worker | grep aşama=` — her işte tek satır: `job <id8> aşama=<vision|dogrulama|tts|render|mux|toplam> süre=<sn> [ek]`; hata: `job <id8> HATA aşama=<ad> süre=<sn> : <detay>`. Süreler `GET /api/video/{id}/bilgi` içinde `sureler`, `model`, `render_yolu` olarak da var.
+- Yanlış çözüm bildirimi: `journalctl -u cekcoz-api | grep "GERI BILDIRIM"`; çözümün tam JSON'u `outputs/<job_id>.json`. Geri bildirimli işlerin görseli/json/mp4'ü temizlikte silinmez.
 - `/api/saglik` `llm:false` → CLIProxy anahtarı / servis; `tts:false` → bilgehan `ema-tts`.
 - Tahtada: `~/.cache/cekcoz/istemci.log`.
 

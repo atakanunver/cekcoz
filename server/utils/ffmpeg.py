@@ -67,7 +67,7 @@ def add_chapters(mp4: Path, chapters: list[dict]) -> None:
 
 
 def validate_mp4(path: Path) -> dict:
-    """süre > 1 sn, h264 1920x1080 video + aac ses; değilse JobError."""
+    """süre > 1 sn, h264 1280x720 ya da 1920x1080 video + aac ses; değilse JobError."""
     path = Path(path)
     if not path.is_file() or path.stat().st_size == 0:
         raise JobError(GENERIC_MSG, "çıktı dosyası yok ya da boş")
@@ -78,7 +78,7 @@ def validate_mp4(path: Path) -> dict:
     problems = []
     if dur <= 1:
         problems.append(f"süre {dur}")
-    if not video or video["codec_name"] != "h264" or (video["width"], video["height"]) != (1920, 1080):
+    if not video or video["codec_name"] != "h264" or (video["width"], video["height"]) not in ((1280, 720), (1920, 1080)):
         problems.append(f"video {video}")
     if not audio or audio["codec_name"] != "aac":
         problems.append(f"ses {audio}")

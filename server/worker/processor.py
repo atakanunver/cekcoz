@@ -12,6 +12,7 @@ from typing import Callable
 from server import database as db
 from server.config import get_settings
 from server.schemas import Solution
+from server.utils import zaman
 
 log = logging.getLogger(__name__)
 
@@ -102,38 +103,98 @@ def _stage(job_id: str, stage: str, subject: str | None = None) -> None:
         raise Cancelled()
 
 
+def _rapor(jid: str, toplam: float, hata_ad: str | None = None) -> dict:
+    """Aşama satırlarını loglar; sureler sözlüğünü döndürür. hata_ad: HATA satırı ayrıca basılan aşama."""
+    r = zaman.RAPOR
+    sureler = {k: round(r[k], 1) for k in ("vision", "dogrulama", "tts", "render", "mux") if k in r}
+    ek = {
+        "vision": f" model={r.get('model')}",
+        "dogrulama": f" verified={r.get('verified')} yöntem=sympy",
+        "tts": f" cümle={r.get('tts_cumle', 0)} önbellek={r.get('tts_onbellek', 0)}",
+        "render": f" yol={r.get('render_yolu', '?')} onarım={r.get('onarim', 0)}",
+        "mux": f" bölüm={r.get('bolum', 0)}",
+    }
+    for ad, sn in sureler.items():
+        if ad != hata_ad:
+            log.info("job %s aşama=%s süre=%.1f%s", jid[:8], ad, sn, ek.get(ad, ""))
+    sureler["toplam"] = round(toplam, 1)
+    return sureler
+
+
 def process(job: dict, ctx: Context) -> tuple[Path, dict]:
     """Aşamaları çalıştırır; (OUTPUT_DIR/<id>.mp4, meta) döner. Hata: JobError, iptal: Cancelled."""
     s = get_settings()
     jid, started = job["id"], time.time()
     workdir = s.TEMP_DIR / jid
     workdir.mkdir(parents=True, exist_ok=True)
+    zaman.sifirla()
+    son = "vision"
     try:
         _stage(jid, "image_analysis")
-        solution = ctx.analyze(Path(job["image_path"]))
+        t0 = time.monotonic()
+        with zaman.olc("analiz"):
+            solution = ctx.analyze(Path(job["image_path"]))
+        if "vision" not in zaman.RAPOR:  # sahte/özel analyze alt süre bildirmedi
+            zaman.RAPOR["vision"] = time.monotonic() - t0
+        zaman.RAPOR["verified"] = solution.verification.verified
+        son = "kontrol"
         _stage(jid, "classification", solution.subject)
         _stage(jid, "solution_planning")
         _stage(jid, "validation")
+        _kaydet_json(jid, solution)
         if not solution.readable or solution.confidence < MIN_CONFIDENCE:
             raise JobError(UNREADABLE_MSG, f"readable={solution.readable} confidence={solution.confidence}")
         _stage(jid, "voice_generation")
         _stage(jid, "video_render")
-        tmp = ctx.render(solution, workdir)
+        son = "render"
+        t1 = time.monotonic()
+        with zaman.olc("render_toplam"):
+            tmp = ctx.render(solution, workdir)
+        zaman.RAPOR["render"] = max(time.monotonic() - t1 - zaman.RAPOR.get("tts", 0) - zaman.RAPOR.get("mux", 0), 0)
         _stage(jid, "final_validation")
         if tmp is None or not Path(tmp).is_file() or Path(tmp).stat().st_size == 0:
             raise JobError(GENERIC_MSG, "render çıktısı yok ya da boş")
-        info = probe(Path(tmp))
+        son = "probe"
+        with zaman.olc("probe"):
+            info = probe(Path(tmp))
         out = s.OUTPUT_DIR / f"{jid}.mp4"
         shutil.move(str(tmp), out)
+        sureler = _rapor(jid, time.time() - started)
+        log.info("job %s aşama=toplam süre=%.1f", jid[:8], sureler["toplam"])
         meta = {
             "subject": solution.subject, "topic": solution.topic, "final_answer": solution.final_answer,
             "verified": solution.verification.verified, "duration_sec": info["duration"],
             "resolution": info["resolution"], "tts_engine": ctx.tts_engine,
-            "generation_sec": round(time.time() - started, 1),
+            "generation_sec": round(time.time() - started, 1), "sureler": sureler,
         }
+        if zaman.RAPOR.get("model"):
+            meta["model"] = zaman.RAPOR["model"]
+        if zaman.RAPOR.get("render_yolu"):
+            meta["render_yolu"] = zaman.RAPOR["render_yolu"]
         return out, meta
+    except Cancelled:
+        raise
+    except Exception as e:
+        hata_ad, hata_sn = zaman.RAPOR.get("_hata", (son, time.time() - started))
+        if hata_ad in ("analiz", "render_toplam"):  # alt aşama bildirmediyse genel ad
+            hata_ad = {"analiz": "vision", "render_toplam": "render"}[hata_ad]
+        _rapor(jid, time.time() - started, hata_ad)
+        detay = (getattr(e, "detail", "") or str(e) or type(e).__name__)[:300]
+        log.warning("job %s HATA aşama=%s süre=%.1f : %s", jid[:8], hata_ad, hata_sn, detay)
+        raise
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
+
+
+def _kaydet_json(jid: str, solution: Solution) -> None:
+    """İncelenebilsin diye çözümün tam JSON'u (vision modeli dahil)."""
+    try:
+        data = solution.model_dump()
+        data["model"] = zaman.RAPOR.get("model")
+        (get_settings().OUTPUT_DIR / f"{jid}.json").write_text(
+            json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    except OSError as e:
+        log.warning("job %s çözüm json'u yazılamadı: %s", jid[:8], e)
 
 
 def run_job(job: dict, ctx: Context) -> None:

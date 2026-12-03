@@ -65,6 +65,17 @@ def test_first_model_429():
     assert model == "m2"
 
 
+def test_model_denemesi_loglanir(caplog):
+    caplog.set_level("INFO")
+
+    def h(r):
+        return httpx.Response(503) if json.loads(r.content)["model"] == "m1" else reply(json.dumps(SOL))
+    run(h)
+    kayit = [(r.levelname, r.getMessage()) for r in caplog.records if "vision model=" in r.getMessage()]
+    assert kayit[0][0] == "WARNING" and "vision model=m1 süre=" in kayit[0][1] and "sonuç=HTTP 503" in kayit[0][1]
+    assert kayit[1][0] == "INFO" and "vision model=m2 süre=" in kayit[1][1] and "sonuç=ok" in kayit[1][1]
+
+
 def test_all_fail():
     with pytest.raises(JobError) as e:
         run(lambda r: httpx.Response(503))

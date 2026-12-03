@@ -7,6 +7,7 @@ from PIL import Image, ImageDraw, ImageFont
 from server.engines.manim_engine import final_narration
 from server.schemas import Solution
 from server.tts import synthesize
+from server.utils import zaman
 from server.utils.ffmpeg import add_chapters, audio_duration, run
 
 W, H = 1920, 1080
@@ -101,7 +102,8 @@ def render_slides(solution: Solution, workdir: Path) -> Path:
     cards = workdir / "cards"
     cards.mkdir(parents=True, exist_ok=True)
     texts = [s.narration for s in solution.steps] + [final_narration(solution)]
-    wavs = [synthesize(t) for t in texts]
+    with zaman.olc("tts"):
+        wavs = [synthesize(t) for t in texts]
     durs = [audio_duration(w) + PAD for w in wavs]
     lines = []
     for i, dur in enumerate(durs):
@@ -116,11 +118,14 @@ def render_slides(solution: Solution, workdir: Path) -> Path:
     fc = "".join(f"[{i + 1}:a]aresample=48000,aformat=channel_layouts=mono,apad=pad_dur={PAD}[a{i}];" for i in range(n))
     fc += "".join(f"[a{i}]" for i in range(n)) + f"concat=n={n}:v=0:a=1[aout]"
     out = workdir / "cozum.mp4"
-    run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(listfile), *inputs,
-         "-filter_complex", fc, "-map", "0:v", "-map", "[aout]",
-         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "30", "-preset", "veryfast", "-tune", "stillimage",
-         "-c:a", "aac", "-ar", "48000", "-b:a", "128k", "-movflags", "+faststart", str(out)])
-    titles = [st.title for st in solution.steps] + ["Cevap"]
-    starts = [sum(durs[:i]) for i in range(len(durs))]
-    add_chapters(out, [{"title": t, "start": st} for t, st in zip(titles, starts)])
+    zaman.RAPOR["render_yolu"] = "slayt"
+    with zaman.olc("mux"):
+        run(["ffmpeg", "-y", "-v", "error", "-f", "concat", "-safe", "0", "-i", str(listfile), *inputs,
+             "-filter_complex", fc, "-map", "0:v", "-map", "[aout]",
+             "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "30", "-preset", "veryfast", "-tune", "stillimage",
+             "-c:a", "aac", "-ar", "48000", "-b:a", "128k", "-movflags", "+faststart", str(out)])
+        titles = [st.title for st in solution.steps] + ["Cevap"]
+        starts = [sum(durs[:i]) for i in range(len(durs))]
+        add_chapters(out, [{"title": t, "start": st} for t, st in zip(titles, starts)])
+    zaman.RAPOR["bolum"] = len(durs)
     return out

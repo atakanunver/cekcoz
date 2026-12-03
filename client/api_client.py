@@ -52,21 +52,30 @@ class Api:
     def durum(self, job_id):
         return self._istek("GET", f"/api/durum/{job_id}").json()
 
+    def geri_bildirim(self, job_id, tur="yanlis"):
+        return self._istek("POST", f"/api/geri-bildirim/{job_id}", json={"tur": tur}).json()
+
     def video_indir(self, job_id, cache):
         hedef = Path(cache) / f"{job_id}.mp4"
         if hedef.exists():
             return str(hedef)
         hedef.parent.mkdir(parents=True, exist_ok=True)
         gecici = hedef.with_suffix(".part")
-        r = self._istek("GET", f"/api/video/{job_id}", timeout=(5, 60), stream=True)
+        t0 = time.time()
         try:
+            r = self._istek("GET", f"/api/video/{job_id}", timeout=(5, 60), stream=True)
             with open(gecici, "wb") as f:
                 for parca in r.iter_content(1 << 20):
                     f.write(parca)
+        except ApiHata:
+            log.warning("iş %s aşama=indirme hata süre=%.1f", job_id[:8], time.time() - t0)
+            raise
         except (OSError, requests.RequestException) as e:
             gecici.unlink(missing_ok=True)
+            log.warning("iş %s aşama=indirme hata süre=%.1f", job_id[:8], time.time() - t0)
             raise ApiHata("Video indirilemedi") from e
         gecici.replace(hedef)
+        log.info("iş %s aşama=indirme süre=%.1f mb=%.2f", job_id[:8], time.time() - t0, hedef.stat().st_size / 1048576)
         return str(hedef)
 
 
@@ -85,15 +94,23 @@ def izle(api, job_id, baslangic, cache, durdur, sleep=None, now=time.time):
     """İş bitene kadar sorgular. Dönüş: (completed, yol) | (failed, mesaj) | (zaman_asimi, mesaj) | (durduruldu, '')."""
     sleep = sleep or durdur.wait
     hata = 0
+    son_asama = None
     while not durdur.is_set():
         if now() - baslangic > ZAMAN_ASIMI:
+            log.warning("iş %s aşama=sunucu hata=zaman_asimi süre=%.1f", job_id[:8], now() - baslangic)
             return "zaman_asimi", "Zaman aşımı"
         try:
             d = api.durum(job_id)
+            asama = (d.get("status"), d.get("stage") or d.get("asama"))
+            if asama != son_asama:
+                son_asama = asama
+                log.info("iş %s aşama=sunucu_%s süre=%.1f", job_id[:8], "/".join(str(a) for a in asama if a), now() - baslangic)
             if d.get("status") == "completed":
+                log.info("iş %s aşama=sunucu süre=%.1f", job_id[:8], now() - baslangic)
                 return "completed", api.video_indir(job_id, cache)
             hata = 0
             if d.get("status") in ("failed", "cancelled"):
+                log.warning("iş %s aşama=sunucu hata=%s süre=%.1f", job_id[:8], d.get("status"), now() - baslangic)
                 return "failed", (d.get("message") or "Çözüm hazırlanamadı")[:80]
             sleep(2)
         except ApiHata as e:

@@ -4,6 +4,7 @@ import io
 import json
 import logging
 import re
+import time
 from pathlib import Path
 
 import httpx
@@ -105,10 +106,13 @@ def solve_image(image_path: Path, client: httpx.Client | None = None) -> tuple[S
     failures = []
     try:
         for model in models:
+            t = time.monotonic()
             try:
-                return _try_model(client, model, messages), model
+                sol = _try_model(client, model, messages)
+                log.info("vision model=%s süre=%.1f sonuç=ok", model, time.monotonic() - t)
+                return sol, model
             except _NextModel as e:
-                log.warning("vision model düştü: %s (%s)", model, e)
+                log.warning("vision model=%s süre=%.1f sonuç=%s", model, time.monotonic() - t, e)
                 failures.append(f"{model}: {e}")
     finally:
         if own:

@@ -35,3 +35,7 @@ Neden: Öğretmen geri bildirimi: anlatım hızlı, adımlara geri dönmek istiy
 ## 2026-12-03 - Soru çözümü gemini-4-hydrogen-xhigh'e taşındı
 Ne yapıldı: `VISION_MODELS` = gemini-4-hydrogen-xhigh → copilot/gemini-4-hydrogen → copilot/claude-sonnet-5.5 → gpt-6-luna (son yedek).
 Neden: Öğretmen tahtada gpt-6-luna'nın yanlış çözdüğü soruyu bildirdi (8 eş dikdörtgen: 48 dedi, doğrusu 36). Aynı iki geometri sorusunda ilk üç model 3/3 doğru (güven ≥0.8); gpt-6-luna 2 denemede bir doğru, bir boş cevap. gpt-6.x-sol/astra CLIProxy'de 503.
+
+## 2026-12-03 - Sürekli oynatma, aşama süre logları, "yanlış" geri bildirimi, Manim 720p
+Ne yapıldı: Oynatıcı adım sonunda durmaz, alt bant hep görünür (Önceki/Tekrar/Dur-Devam/Yanlış/Kapat). Worker her aşamayı `job <id8> aşama=<ad> süre=..` diye loglar, süreler meta_json `sureler`'de. `POST /api/geri-bildirim/{id}` → `geri_bildirim` tablosu + WARNING log; çözüm JSON'u `outputs/<id>.json`, işaretli işler temizlikten muaf. Manim 1280x720 (slayt 1080p kaldı).
+Neden: Öğretmen geri bildirimi (adımda durma yerine akış + dur butonu; yanlış çözümü bildirme). Ölçüm: tahtadan bir iş 95 sn (vision 60, render 33); httpx satırlarından aşama süreleri okunamıyordu. 720p kullanıcı kararı; yeni ölçümde aynı soru 42,6 sn (vision 18,4, render 21,3).

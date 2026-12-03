@@ -62,6 +62,9 @@ def test_manim_sablon_matematik(fake_tts, tmp_path):
     from server.engines import render
     out = render(load("matematik"), tmp_path / "w")
     assert validate_mp4(out)["duration"] > 5
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "stream=width,height,codec_name",
+                        "-of", "csv=p=0", str(out)], capture_output=True, text=True)
+    assert r.stdout.strip() == "h264,1280,720"
     ch = _chapters(out)
     assert len(ch) == len(load("matematik").steps) + 1 and ch == sorted(ch)
 
@@ -254,3 +257,23 @@ def test_tts_onbellek_anahtari_hizi_icerir(env, monkeypatch):
     get_settings.cache_clear()
     get_tts().synthesize("Aynı metin.")
     assert calls == [0.85, 1.0]  # hız değişince eski sesler yeniden kullanılmaz
+
+
+def _lavfi_mp4(path, size):
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"color=c=black:s={size}:r=25:d=2",
+                    "-f", "lavfi", "-i", "anullsrc=r=44100:cl=stereo", "-t", "2", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "-c:a", "aac", "-shortest", str(path)], check=True, capture_output=True)
+
+
+@pytest.mark.parametrize("size", ["1280x720", "1920x1080"])
+def test_validate_mp4_720p_ve_1080p(tmp_path, size):
+    p = tmp_path / "v.mp4"
+    _lavfi_mp4(p, size)
+    assert validate_mp4(p)["duration"] > 1
+
+
+def test_validate_mp4_baska_cozunurluk_reddedilir(tmp_path):
+    p = tmp_path / "v.mp4"
+    _lavfi_mp4(p, "640x360")
+    with pytest.raises(JobError):
+        validate_mp4(p)

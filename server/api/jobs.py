@@ -1,11 +1,15 @@
 import io
+import json
 import logging
 import secrets
 import sqlite3
 from pathlib import Path
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
 from PIL import Image, UnidentifiedImageError
+from pydantic import BaseModel, ConfigDict, Field
 
 from server import database as db
 from server.config import get_settings
@@ -77,6 +81,27 @@ def durum(job_id: str):
     if j is None:
         raise HTTPException(404, "İş bulunamadı")
     return to_status(j)
+
+
+class GeriBildirim(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+    tur: Literal["yanlis"]
+    notu: str | None = Field(default=None, alias="not", max_length=500)
+
+
+@router.post("/geri-bildirim/{job_id}")
+def geri_bildirim(job_id: str, body: GeriBildirim):
+    j = db.get_job(job_id)
+    if j is None:
+        raise HTTPException(404, "İş bulunamadı")
+    db.save_feedback(job_id, body.tur, body.notu)
+    try:
+        meta = json.loads(j["meta_json"] or "{}")
+    except ValueError:
+        meta = {}
+    log.warning('GERI BILDIRIM job=%s tur=%s ders=%s model=%s cevap="%s"', job_id, body.tur,
+                j["subject"] or meta.get("subject"), meta.get("model"), meta.get("final_answer"))
+    return {"ok": True}
 
 
 @router.get("/gecmis")

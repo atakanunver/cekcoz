@@ -27,6 +27,12 @@ CREATE TABLE IF NOT EXISTS jobs (
     attempts INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS idx_jobs_status ON jobs(status, created_at);
+CREATE TABLE IF NOT EXISTS geri_bildirim (
+    job_id TEXT PRIMARY KEY,
+    tur TEXT NOT NULL,
+    notu TEXT,
+    created_at TEXT NOT NULL
+);
 """
 MAX_ATTEMPTS = 2
 LEASE_LOST_MSG = "Çözüm tamamlanamadı, lütfen tekrar deneyin."
@@ -79,10 +85,25 @@ def get_by_istek(istek_id: str) -> dict | None:
 def list_recent(limit: int) -> list[dict]:
     with closing(connect()) as c:
         rows = c.execute(
-            "SELECT id, tahta_id, status, stage, progress, subject, message, created_at, updated_at"
-            " FROM jobs ORDER BY created_at DESC, rowid DESC LIMIT ?", (limit,)
+            "SELECT j.id, j.tahta_id, j.status, j.stage, j.progress, j.subject, j.message, j.created_at,"
+            " j.updated_at, g.tur AS geri_bildirim FROM jobs j LEFT JOIN geri_bildirim g ON g.job_id=j.id"
+            " ORDER BY j.created_at DESC, j.rowid DESC LIMIT ?", (limit,)
         ).fetchall()
     return [dict(r) for r in rows]
+
+
+def save_feedback(job_id: str, tur: str, notu: str | None) -> None:
+    """Aynı iş için tekrar çağrı son kaydı günceller."""
+    with closing(connect()) as c:
+        c.execute(
+            "INSERT INTO geri_bildirim (job_id, tur, notu, created_at) VALUES (?,?,?,?)"
+            " ON CONFLICT(job_id) DO UPDATE SET tur=excluded.tur, notu=excluded.notu, created_at=excluded.created_at",
+            (job_id, tur, notu, now_iso()))
+
+
+def feedback_job_ids() -> set[str]:
+    with closing(connect()) as c:
+        return {r[0] for r in c.execute("SELECT job_id FROM geri_bildirim")}
 
 
 def claim_job() -> dict | None:

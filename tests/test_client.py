@@ -149,3 +149,57 @@ def test_eski_onbellek_silinir(tmp_path):
     os.utime(eski, (1, 1))
     ac.onbellek_temizle(tmp_path)
     assert not eski.exists() and yeni.exists()
+
+
+def test_geri_bildirim_url_govde_baslik(agsahte):
+    kuyruk, cagrilar = agsahte
+    kuyruk.append(Yanit(200, {"ok": True}))
+    assert ac.Api("http://x:1/", "tok").geri_bildirim("job1") == {"ok": True}
+    yontem, url, kw = cagrilar[0]
+    assert (yontem, url) == ("POST", "http://x:1/api/geri-bildirim/job1")
+    assert kw["json"] == {"tur": "yanlis"} and kw["headers"] == {"X-Token": "tok"}
+
+
+def test_geri_bildirim_404_kalici(agsahte):
+    kuyruk, cagrilar = agsahte
+    kuyruk.append(Yanit(404, {"detail": "Bilinmeyen iş"}))
+    with pytest.raises(ac.ApiHata) as e:
+        ac.Api("http://x").geri_bildirim("yok")
+    assert e.value.kalici and len(cagrilar) == 1
+
+
+def test_geri_bildirim_betigi_cikis_kodlari(agsahte, caplog):
+    import geri_bildirim as gb
+    kuyruk, cagrilar = agsahte
+    ayar = {"sunucu": "http://x", "token": ""}
+    kuyruk.append(Yanit(200, {"ok": True}))
+    with caplog.at_level("INFO", logger="cekcoz"):
+        assert gb.calistir("abcdefgh123", ayar=ayar) == 0
+        kuyruk.append(Yanit(404, {"detail": "x"}))
+        assert gb.calistir("abcdefgh123", ayar=ayar) == 1
+        kuyruk.append(ag_hatasi())
+        assert gb.calistir("abcdefgh123", ayar=ayar) == 1
+    assert "iş abcdefgh aşama=geri_bildirim" in caplog.text
+    assert gb.main(["geri_bildirim.py"]) == 2
+
+
+def test_zamanlama_loglari(agsahte, tmp_path, caplog):
+    kuyruk, _ = agsahte
+    kuyruk += [Yanit(200, {"status": "queued"}), Yanit(200, {"status": "processing", "stage": "tts"}),
+               Yanit(200, {"status": "completed"}), Yanit(200, icerik=b"mp4")]
+    with caplog.at_level("INFO", logger="cekcoz"):
+        ac.izle(ac.Api("http://x"), "abcdefgh-1", 5.0, tmp_path, threading.Event(), sleep=lambda s: None,
+                now=lambda: 15.0)
+    m = caplog.text
+    assert "iş abcdefgh aşama=sunucu_queued süre=10.0" in m
+    assert "aşama=sunucu_processing/tts süre=10.0" in m
+    assert "aşama=sunucu süre=10.0" in m
+    assert "aşama=indirme süre=" in m and "mb=0.00" in m
+
+
+def test_indirme_hatasi_loglanir(agsahte, tmp_path, caplog):
+    kuyruk, _ = agsahte
+    kuyruk.append(Yanit(404, {"detail": "yok"}))
+    with caplog.at_level("WARNING", logger="cekcoz"), pytest.raises(ac.ApiHata):
+        ac.Api("http://x").video_indir("abcdefgh-1", tmp_path)
+    assert "iş abcdefgh aşama=indirme hata" in caplog.text

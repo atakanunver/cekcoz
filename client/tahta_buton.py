@@ -65,6 +65,7 @@ class Dugme(QWidget):
         self.etiket_zaman = QTimer(self, singleShot=True, interval=4000)
         self.etiket_zaman.timeout.connect(self.etiket.hide)
         self.bas = self.pos0 = None
+        self.t_tap = self.t_gonder = self.t_goruntu = None
         self.surukleme = self.uzun_oldu = False
         ekran = QGuiApplication.primaryScreen()
         ekran.geometryChanged.connect(self.klemp)
@@ -180,29 +181,40 @@ class Dugme(QWidget):
     def dokun(self):
         islem = self.d.tikla()
         if islem == "yakala":
+            self.t_tap = time.time()
             self.hide()
             QTimer.singleShot(200, self.yakala)
         elif islem == "oynat":
             self.hide()
             self.oynatici.oynat(str(CACHE / f"{self.d.job_id}.mp4"))
+            if self.t_tap:
+                log.info("iş %s aşama=oynatma_baslangici dokunmadan_oynatmaya_süre=%.1f", self.d.job_id[:8], time.time() - self.t_tap)
+                self.t_tap = None
         else:
             self.durum_degisti()
 
     def yakala(self):
         jpeg = screenshot.jpeg_al()
+        self.t_goruntu = time.time()
         self.show()
         if not jpeg:
+            log.warning("aşama=ekran_goruntusu hata süre=%.1f", self.t_goruntu - self.t_tap)
             self.d.hata("Ekran görüntüsü alınamadı")
             return self.durum_degisti()
         istek_id = str(uuid.uuid4())
+        self.t_gonder = time.time()
         self.calistir(lambda: ac.gonder_yeniden(self.api, jpeg, self.ayar["tahta_id"], istek_id),
                       lambda s: self.gonderildi(s, istek_id))
 
     def gonderildi(self, s, istek_id):
         if isinstance(s, tuple):
+            log.warning("aşama=yukleme hata=%s süre=%.1f", s[1], time.time() - self.t_gonder)
             self.d.hata(s[1] if s[0] == "hata" else "Gönderilemedi")
         else:
             self.d.gonderildi(s["job_id"], istek_id)
+            j8 = s["job_id"][:8]
+            log.info("iş %s aşama=ekran_goruntusu süre=%.1f", j8, self.t_goruntu - self.t_tap)
+            log.info("iş %s aşama=yukleme süre=%.1f", j8, self.d.baslangic - self.t_gonder)
             dm.son_is_yaz(s["job_id"], istek_id, self.d.baslangic)
             self.izle_baslat()
         self.durum_degisti()
@@ -214,6 +226,8 @@ class Dugme(QWidget):
     def izlendi(self, s):
         if s[0] == "durduruldu":
             return
+        if s[0] == "completed" and self.t_tap:
+            log.info("iş %s aşama=toplam_hazir süre=%.1f", self.d.job_id[:8], time.time() - self.t_tap)
         self.d.izleme_sonucu(("failed", s[1]) if s[0] == "hata" else s)
         if self.d.durum == dm.TURUNCU:
             dm.son_is_sil()

@@ -17,5 +17,7 @@ def setup_logging(name: str) -> logging.Logger:
         for h in (fh, sh):
             h.setFormatter(fmt)
             root.addHandler(h)
+        for gurultu in ("httpx", "httpcore"):  # her istek için INFO basar; yalnız aşama logları kalsın
+            logging.getLogger(gurultu).setLevel(logging.WARNING)
         root._cekcoz = True  # type: ignore[attr-defined]
     return logging.getLogger(name)

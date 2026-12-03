@@ -11,6 +11,7 @@ import httpx
 
 from server.config import get_settings
 from server.engines import sandbox
+from server.utils import zaman
 
 log = logging.getLogger(__name__)
 
@@ -129,6 +130,8 @@ def build_with_llm(solution_data: dict, workdir: Path, deadline: float, max_repa
                 return None
             res = sandbox.run_manim(scene, "CozumSahnesi", workdir, int(left()))
             if res.ok:
+                zaman.RAPOR["onarim"] = attempt
+                zaman.RAPOR["codegen_model"] = LAST_MODEL
                 return res.mp4
             error = res.stderr
         log.warning("codegen deneme %d başarısız: %s", attempt + 1, error[-300:])

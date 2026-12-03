@@ -11,6 +11,7 @@ import httpx
 
 from server.config import get_settings
 from server.tts.base import BaseTTS
+from server.utils import zaman
 from server.worker.processor import JobError
 
 log = logging.getLogger(__name__)
@@ -70,7 +71,10 @@ class EmaTTS(BaseTTS):
 
     def _chunk_wav(self, chunk: str) -> Path:
         path = self.cache / f"{_sha1(f'{self.speed}|{chunk}')}.wav"
-        if not path.exists():
+        zaman.say("tts_cumle")
+        if path.exists():
+            zaman.say("tts_onbellek")
+        else:
             tmp = path.with_suffix(".part")
             tmp.write_bytes(self._request(chunk))
             tmp.replace(path)
@@ -82,6 +86,8 @@ class EmaTTS(BaseTTS):
             raise JobError(TTS_MSG, "boş metin")
         out = self.cache / f"m_{_sha1(f'{self.speed}|{text}')}.wav"
         if out.exists():
+            zaman.say("tts_cumle", len(chunks))
+            zaman.say("tts_onbellek", len(chunks))
             return out
         with open(self.lock_path, "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)

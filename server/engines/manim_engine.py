@@ -10,6 +10,7 @@ from server.config import get_settings
 from server.engines import codegen, sandbox
 from server.schemas import Solution
 from server.tts import synthesize
+from server.utils import zaman
 from server.utils.ffmpeg import add_chapters, finalize_mp4, has_audio
 from server.worker.processor import JobError
 
@@ -33,8 +34,9 @@ def prepare(solution: Solution, workdir: Path) -> dict:
     voice.mkdir(parents=True, exist_ok=True)
     data = solution.model_dump()
     data["final_narration"] = final_narration(solution)
-    for text in [s["narration"] for s in data["steps"]] + [data["final_narration"]]:
-        shutil.copyfile(synthesize(text), voice / f"{voice_key(text)}.wav")
+    with zaman.olc("tts"):
+        for text in [s["narration"] for s in data["steps"]] + [data["final_narration"]]:
+            shutil.copyfile(synthesize(text), voice / f"{voice_key(text)}.wav")
     (workdir / "solution.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     for name in ("manim_template.py", "voice_service.py"):
         shutil.copyfile(HERE / name, workdir / name)
@@ -44,11 +46,14 @@ def prepare(solution: Solution, workdir: Path) -> dict:
 def _finish(mp4: Path, workdir: Path) -> Path:
     if not has_audio(mp4):
         raise JobError("Video üretilemedi, lütfen tekrar deneyin.", "manim çıktısında ses akışı yok")
-    out = finalize_mp4(mp4, workdir / "cozum.mp4")
-    chap = workdir / "chapters.json"
-    if chap.is_file():
-        add_chapters(out, json.loads(chap.read_text(encoding="utf-8")))
-    else:
+    with zaman.olc("mux"):
+        out = finalize_mp4(mp4, workdir / "cozum.mp4")
+        chap = workdir / "chapters.json"
+        if chap.is_file():
+            chapters = json.loads(chap.read_text(encoding="utf-8"))
+            add_chapters(out, chapters)
+            zaman.RAPOR["bolum"] = len(chapters)
+    if not chap.is_file():
         log.info("chapters.json yok: bölümsüz MP4 (istemci düz oynatır)")
     return out
 
@@ -63,12 +68,14 @@ def render_manim(solution: Solution, workdir: Path, budget: float | None = None)
     res = sandbox.run_manim(workdir / "manim_template.py", "CozumSahnesi", workdir,
                             max(1, int(deadline - time.monotonic())))
     if res.ok:
+        zaman.RAPOR["render_yolu"] = "sablon"
         return _finish(res.mp4, workdir)
     (workdir / "chapters.json").unlink(missing_ok=True)  # şablondan kalan bölümler LLM videosuna uymaz
     log.warning("şablon render başarısız, LLM yedeğine geçiliyor: %s", res.stderr[-500:])
     try:
         mp4 = codegen.build_with_llm(data, workdir, deadline)
         if mp4 is not None and has_audio(mp4):
+            zaman.RAPOR["render_yolu"] = "llm"
             return _finish(mp4, workdir)
     except Exception as e:  # LLM servisi erişilemez vb.
         log.warning("codegen yolu hata verdi: %s", e)
