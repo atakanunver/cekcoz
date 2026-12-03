@@ -144,7 +144,7 @@ def test_saglik_mocked(client, env):
     assert r.status_code == 200
     body = r.json()
     assert body["ok"] is False and body["db"] is True and body["ffmpeg"] is True
-    assert body["llm"] is body["ollama"] is body["tts"] is False
+    assert body["llm"] is body["tts"] is False
 
 
 def test_no_fake_fallback_when_real_missing(client, env):

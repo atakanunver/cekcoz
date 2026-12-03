@@ -23,3 +23,7 @@ Neden: Worker işleri daemon süreçte çalıştırıyor; daemon süreç çocuk 
 ## 2026-12-03 - Dağıtım /opt + ayrı kullanıcı
 Ne yapıldı: Kod `/opt/cekcoz`, veri `/var/lib/cekcoz`, `User=cekcoz`, Python 3.12 `/opt/cekcoz/python`'a kopyalandı.
 Neden: `/home/ata` 750; servis kullanıcısı oraya erişemez ve erişmemeli. Sistem Python'u 3.14 (manim tekerlekleri için 3.12 gerekli).
+
+## 2026-12-03 - Yedek Manim kodu CLIProxy'de, Ollama kullanılmaz
+Ne yapıldı: codegen `CODEGEN_MODELS` (gpt-6-luna → copilot/claude-sonnet-5.5 → claude-sonnet-5-5) ile CLIProxy'ye taşındı; Ollama referansları kaldırıldı. API_TOKEN boş bırakıldı.
+Neden: Yerel `farabi:latest` Manim 0.22 API'sini uydurdu (2 onarımda düzelmedi, 85 sn, paylaşımlı okul LLM'ini meşgul etti); gpt-6-luna ilk denemede render edilebilir kod verdi (39 sn). Anahtarsız API kullanıcı kararı.

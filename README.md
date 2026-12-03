@@ -2,7 +2,7 @@
 
 Öğretmen tahtadaki yüzer butona dokunur → ekran görüntüsü sunucuya gider → sunucu soruyu okur, çözer, (matematikte SymPy ile) doğrular, Türkçe seslendirilmiş MP4 üretir → buton yeşile döner → dokununca video `mpv` ile tam ekran oynar. Ders hiç beklemez.
 
-Bağımsız projedir; Farabi/NOVA koduna bağlı değildir, onların servislerini yalnız HTTP ile kullanır.
+Bağımsız projedir; Farabi/NOVA koduna bağlı değildir, onların servislerini yalnız HTTP ile kullanır. Ollama kullanmaz. API anahtarsızdır (kullanıcı kararı, 2026-12-03).
 
 ## Mimari
 ```
@@ -12,7 +12,7 @@ tahta (PyQt6 buton) ──POST /api/coz──▶ cekcoz-api (FastAPI :8140) ─�
                                                                ├─ server/ai: CLIProxy :8317 vision → Solution JSON → SymPy
                                                                ├─ server/tts: EMA TTS bilgehan:8122 (seri, önbellekli)
                                                                └─ server/engines: Matematik/Fizik/Kimya → Manim şablonu
-                                                                   (yedek: Ollama farabi:latest kodu + AST + ≤2 onarım → slayt)
+                                                                   (yedek: CLIProxy LLM kodu + AST + ≤2 onarım → slayt)
                                                                    diğer dersler → Pillow slayt + ffmpeg
 ```
 - Kuyruk kalıcıdır; API veya worker yeniden başlasa iş kaybolmaz.
@@ -37,7 +37,7 @@ curl -s localhost:8140/api/saglik
 Sıfırdan kurulum: sistem paketleri (`libcairo2-dev libpango1.0-dev texlive-latex-extra texlive-fonts-recommended texlive-lang-european dvisvgm sox ffmpeg`), `install.sh` (yalnız kontrol + venv), `.env.example` → `/opt/cekcoz/.env`.
 
 ## Yapılandırma (`.env`)
-Önemli anahtarlar: `LLM_BASE_URL`, `LLM_API_KEY` (CLIProxy istemci anahtarı), `VISION_MODELS` (virgüllü yedek sırası), `OLLAMA_MODEL=farabi:latest` (yalnız yedek kod üretimi; `num_ctx/keep_alive` gönderilmez), `TTS_URL`, `MAX_WORKERS`, `JOB_TIMEOUT`, `API_TOKEN` (doluysa istemci `X-Token` gönderir), `RETENTION_DAYS`. Boş değer = varsayılan.
+Önemli anahtarlar: `LLM_BASE_URL`, `LLM_API_KEY` (CLIProxy istemci anahtarı), `VISION_MODELS` (virgüllü yedek sırası), `CODEGEN_MODELS` (yedek Manim kodu için CLIProxy modelleri), `TTS_URL`, `MAX_WORKERS`, `JOB_TIMEOUT`, `API_TOKEN` (doluysa istemci `X-Token` gönderir), `RETENTION_DAYS`. Boş değer = varsayılan.
 
 ## API
 `POST /api/coz` (multipart `image`, `tahta_id`, `istek_id`) · `GET /api/durum/{id}` · `GET /api/video/{id}` (Range) · `GET /api/video/{id}/bilgi` · `GET /api/gecmis` · `DELETE /api/is/{id}` · `GET /api/saglik`

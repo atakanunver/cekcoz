@@ -1,4 +1,4 @@
-"""Motor testleri: ağsız (TTS ve Ollama mock). Yavaş olanlar: -m "not slow" ile atlanabilir."""
+"""Motor testleri: ağsız (TTS ve LLM mock). Yavaş olanlar: -m "not slow" ile atlanabilir."""
 import io
 import json
 import math
@@ -109,18 +109,40 @@ def test_codegen_en_fazla_iki_onarim(env, tmp_path, monkeypatch):
     assert "NameError: boom" in calls[1][0]["content"] and "0.22.1" in calls[1][0]["content"]
 
 
-def test_codegen_ollama_istegi_yalniz_izinli_secenekler(env, monkeypatch):
-    sent = {}
+def test_codegen_ilk_model_429_ikinciye_gecer(env, monkeypatch):
+    sent = []
 
     class R:
-        def raise_for_status(self): pass
-        def json(self): return {"message": {"content": "x"}}
+        def __init__(self, code, text=""):
+            self.status_code, self._t = code, text
 
-    monkeypatch.setattr(codegen.httpx, "post", lambda url, **kw: sent.update(kw["json"], url=url) or R())
-    codegen._chat([{"role": "user", "content": "a"}])
-    assert sent["model"] == "farabi:latest" and sent["stream"] is False
-    assert set(sent["options"]) <= {"temperature", "num_predict"}
-    assert "keep_alive" not in sent
+        def json(self):
+            return {"choices": [{"message": {"content": self._t}}]}
+
+    def post(url, headers, timeout, json):
+        sent.append((url, headers, timeout, json))
+        return R(429) if len(sent) == 1 else R(200, "kod")
+
+    monkeypatch.setattr(codegen.httpx, "post", post)
+    monkeypatch.setenv("LLM_BASE_URL", "http://proxy.test/v1")
+    monkeypatch.setenv("LLM_API_KEY", "gizli")
+    from server.config import get_settings
+    get_settings.cache_clear()
+    assert codegen._chat([{"role": "user", "content": "a"}], timeout=30) == "kod"
+    assert [x[3]["model"] for x in sent] == ["claude-sonnet-5-5", "gpt-6-luna"]
+    assert sent[0][0] == "http://proxy.test/v1/chat/completions"
+    assert sent[0][1] == {"Authorization": "Bearer gizli"} and sent[0][2] == 30
+    assert sent[0][3]["temperature"] == 0.2 and sent[0][3]["max_tokens"] == 8000
+    assert codegen.LAST_MODEL == "gpt-6-luna"
+
+
+def test_codegen_tum_modeller_duserse_hata(env, monkeypatch):
+    class R:
+        status_code = 503
+
+    monkeypatch.setattr(codegen.httpx, "post", lambda *a, **k: R())
+    with pytest.raises(RuntimeError):
+        codegen._chat([{"role": "user", "content": "a"}])
 
 
 @pytest.mark.slow
@@ -145,7 +167,7 @@ def test_sablon_bozuk_codegen_onarir(fake_tts, tmp_path, monkeypatch):
 
 def test_hepsi_basarisiz_slayta_duser(fake_tts, tmp_path, monkeypatch):
     monkeypatch.setattr(sandbox, "run_manim", _fail)
-    monkeypatch.setattr(codegen, "_chat", lambda m, t=0: (_ for _ in ()).throw(RuntimeError("ollama yok")))
+    monkeypatch.setattr(codegen, "_chat", lambda m, t=0: (_ for _ in ()).throw(RuntimeError("llm yok")))
     out = manim_engine.render_manim(load("matematik"), tmp_path / "w")
     assert validate_mp4(out)
 

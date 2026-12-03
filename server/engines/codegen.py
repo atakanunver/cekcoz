@@ -1,5 +1,5 @@
-"""YEDEK yol: yerel Ollama modeline Manim sahnesi yazdırır. Şablon başarısız olursa kullanılır.
-Canlı okul LLM'i: yalnız temperature/num_predict gönderilir (num_ctx/num_gpu/keep_alive ASLA)."""
+"""YEDEK yol: CLIProxy (OpenAI uyumlu) üzerinden Manim sahnesi yazdırır. Şablon başarısız olursa kullanılır.
+Modeller CODEGEN_MODELS sırasıyla denenir."""
 import ast
 import json
 import logging
@@ -19,7 +19,8 @@ FORBIDDEN_NAMES = {"open", "exec", "eval", "compile", "__import__", "globals", "
                    "setattr", "delattr", "input", "breakpoint", "help", "memoryview"}
 FORBIDDEN_MODULES = {"os", "sys", "subprocess", "socket", "pathlib", "shutil", "importlib", "ctypes", "pickle"}
 MANIM_VERSION = "0.22.1"
-OLLAMA_TIMEOUT = 180
+LLM_TIMEOUT = 120
+LAST_MODEL = ""  # en son yanıt veren model (raporlama için)
 MIN_LLM_BUDGET = 20  # sn; kalan süre bunun altındaysa LLM yolu atlanır
 
 
@@ -59,13 +60,29 @@ def extract_code(reply: str) -> str:
     return (m.group(1) if m else reply).strip()
 
 
-def _chat(messages: list[dict], timeout: float = OLLAMA_TIMEOUT) -> str:
+def _chat(messages: list[dict], timeout: float = LLM_TIMEOUT) -> str:
+    """CODEGEN_MODELS sırasıyla dener; 403/404/408/429/5xx ve ağ hatasında sıradaki modele geçer."""
+    global LAST_MODEL
     s = get_settings()
-    r = httpx.post(f"{s.OLLAMA_URL.rstrip('/')}/api/chat", timeout=min(timeout, OLLAMA_TIMEOUT), json={
-        "model": s.OLLAMA_MODEL, "messages": messages, "stream": False,
-        "options": {"temperature": 0.2, "num_predict": 4096}})
-    r.raise_for_status()
-    return r.json()["message"]["content"]
+    url = s.LLM_BASE_URL.rstrip("/") + "/chat/completions"
+    headers = {"Authorization": f"Bearer {s.LLM_API_KEY}"}
+    failures = []
+    for model in [m.strip() for m in s.CODEGEN_MODELS.split(",") if m.strip()]:
+        try:
+            r = httpx.post(url, headers=headers, timeout=min(timeout, LLM_TIMEOUT), json={
+                "model": model, "messages": messages, "temperature": 0.2, "max_tokens": 8000})
+        except httpx.HTTPError as e:
+            failures.append(f"{model}: {type(e).__name__}")
+            continue
+        if r.status_code != 200:
+            failures.append(f"{model}: HTTP {r.status_code}")
+            continue
+        try:
+            LAST_MODEL = model
+            return r.json()["choices"][0]["message"]["content"] or ""
+        except (ValueError, KeyError, IndexError, TypeError):
+            failures.append(f"{model}: bozuk yanıt")
+    raise RuntimeError("codegen LLM yanıt vermedi: " + "; ".join(failures))
 
 
 def _rules() -> str:
@@ -79,7 +96,8 @@ def _rules() -> str:
         "içine ver; son cevap için 'final_narration' alanını aynen kullan. "
         "Yalnız manim, manim_voiceover, voice_service, math, numpy import et; dosya/ağ/sistem erişimi, "
         "open/exec/eval/getattr ve __dunder__ kullanma. Türkçe metin için Text(..., font='DejaVu Sans'); "
-        "formül için MathTex. Koyu zemin (#0A1128), beyaz/sarı büyük yazı, 1920x1080. "
+        "formül için MathTex. Manim 0.22 API'sine sadık kal: ortalamak için .move_to(ORIGIN) (to_center yok), "
+        "boyut için .width/.height, yerleştirme için .to_edge/.next_to/.arrange; var olmayan metot uydurma. Koyu zemin (#0A1128), beyaz/sarı büyük yazı, 1920x1080. "
         "Yalnız tek bir ```python bloğu ver.")
 
 

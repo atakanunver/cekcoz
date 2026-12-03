@@ -29,8 +29,7 @@ class Settings:
     LLM_BASE_URL: str
     LLM_API_KEY: str
     VISION_MODELS: str
-    OLLAMA_URL: str
-    OLLAMA_MODEL: str
+    CODEGEN_MODELS: str
     TTS_ENGINE: str
     TTS_URL: str
     MAX_WORKERS: int
@@ -61,8 +60,7 @@ def get_settings() -> Settings:
         LLM_BASE_URL=get("LLM_BASE_URL", "http://127.0.0.1:8317/v1"),
         LLM_API_KEY=get("LLM_API_KEY", ""),
         VISION_MODELS=get("VISION_MODELS", "gpt-6-luna,copilot/gemini-4-hydrogen"),
-        OLLAMA_URL=get("OLLAMA_URL", "http://127.0.0.1:11434"),
-        OLLAMA_MODEL=get("OLLAMA_MODEL", "farabi:latest"),
+        CODEGEN_MODELS=get("CODEGEN_MODELS", "claude-sonnet-5-5,gpt-6-luna"),
         TTS_ENGINE=get("TTS_ENGINE", "ema"),
         TTS_URL=get("TTS_URL", "http://bilgehan.local:8122"),
         MAX_WORKERS=int(get("MAX_WORKERS", "1")),

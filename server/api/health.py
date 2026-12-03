@@ -34,7 +34,6 @@ def saglik():
         "ffmpeg": ffmpeg,
         "manim": importlib.util.find_spec("manim") is not None,
         "llm": _get(f"{s.LLM_BASE_URL.rstrip('/')}/models", {"Authorization": f"Bearer {s.LLM_API_KEY}"}),
-        "ollama": _get(f"{s.OLLAMA_URL.rstrip('/')}/api/tags"),  # yalnız GET /api/tags
         "tts": _get(f"{s.TTS_URL.rstrip('/')}/saglik"),
     }
     return {"ok": all(r.values()), **r}

@@ -63,7 +63,7 @@ def render_manim(solution: Solution, workdir: Path, budget: float | None = None)
         mp4 = codegen.build_with_llm(data, workdir, deadline)
         if mp4 is not None and has_audio(mp4):
             return _finish(mp4, workdir)
-    except Exception as e:  # Ollama kapalı vb.
+    except Exception as e:  # LLM servisi erişilemez vb.
         log.warning("codegen yolu hata verdi: %s", e)
     log.warning("UYARI: Manim render edilemedi, slayt motoruna düşülüyor")
     from server.engines.slide_engine import render_slides
