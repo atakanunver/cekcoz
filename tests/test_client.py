@@ -56,7 +56,7 @@ def test_kirmizi_sari_yesil_kirmizi(agsahte, tmp_path):
     d = dm.Durum()
     assert d.tikla() == "yakala"
     kuyruk.append(Yanit(200, {"job_id": "j1", "status": "queued", "message": ""}))
-    s = ac.gonder_yeniden(api, b"jpg", "fenlab", "i1")
+    s = ac.gonder_yeniden(api, b"jpg", "tahta-1", "i1")
     assert cagrilar[0][2]["headers"] == {"X-Token": "tok"} and cagrilar[0][2]["data"]["istek_id"] == "i1"
     d.gonderildi(s["job_id"], "i1")
     assert d.durum == dm.SARI
@@ -139,7 +139,7 @@ def test_son_is_ile_devam(tmp_path):
 def test_ayar_varsayilan_olusur(tmp_path):
     yol = tmp_path / "c" / "ayar.json"
     a = dm.ayar_yukle(yol)
-    assert a["sunucu"] == "http://192.168.23.20:8140" and a["token"] == "" and a["tahta_id"] and yol.exists()
+    assert a["sunucu"] == "http://localhost:8140" and a["token"] == "" and a["tahta_id"] and yol.exists()
 
 
 def test_eski_onbellek_silinir(tmp_path):
@@ -209,10 +209,10 @@ def test_indirme_hatasi_loglanir(agsahte, tmp_path, caplog):
 def test_gecmis_url_parametre_baslik(agsahte):
     kuyruk, cagrilar = agsahte
     kuyruk.append(Yanit(200, [{"job_id": "a"}]))
-    assert ac.Api("http://x:1/", "tok").gecmis("fenlab", 30) == [{"job_id": "a"}]
+    assert ac.Api("http://x:1/", "tok").gecmis("tahta-1", 30) == [{"job_id": "a"}]
     yontem, url, kw = cagrilar[0]
     assert (yontem, url) == ("GET", "http://x:1/api/gecmis")
-    assert kw["params"] == {"tahta_id": "fenlab", "limit": 30} and kw["headers"] == {"X-Token": "tok"}
+    assert kw["params"] == {"tahta_id": "tahta-1", "limit": 30} and kw["headers"] == {"X-Token": "tok"}
     kuyruk.append(Yanit(200, [])); ac.Api("http://x").gecmis("t")
     assert cagrilar[1][2]["params"]["limit"] == 50
     kuyruk.append(Yanit(200, {"beklenmeyen": 1}))

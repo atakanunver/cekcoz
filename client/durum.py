@@ -8,7 +8,7 @@ from pathlib import Path
 KIRMIZI, SARI, YESIL, TURUNCU, OYNIYOR = "kirmizi", "sari", "yesil", "turuncu", "oynuyor"
 
 AYAR_DIR = Path(os.path.expanduser("~/.config/cekcoz"))
-VARSAYILAN = {"sunucu": "http://192.168.23.20:8140", "token": "", "tahta_id": ""}
+VARSAYILAN = {"sunucu": "http://localhost:8140", "token": "", "tahta_id": ""}
 
 
 def ayar_yukle(yol=None):

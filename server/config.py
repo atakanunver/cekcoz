@@ -63,7 +63,7 @@ def get_settings() -> Settings:
         VISION_MODELS=get("VISION_MODELS", "gpt-6-luna,copilot/gemini-4-hydrogen"),
         CODEGEN_MODELS=get("CODEGEN_MODELS", "claude-sonnet-5-5,gpt-6-luna"),
         TTS_ENGINE=get("TTS_ENGINE", "ema"),
-        TTS_URL=get("TTS_URL", "http://bilgehan.local:8122"),
+        TTS_URL=get("TTS_URL", "http://localhost:8122"),
         TTS_SPEED=float(get("TTS_SPEED", "0.85")),
         MAX_WORKERS=int(get("MAX_WORKERS", "1")),
         MAX_RENDER_RETRIES=int(get("MAX_RENDER_RETRIES", "2")),

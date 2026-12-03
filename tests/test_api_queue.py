@@ -165,7 +165,7 @@ def test_empty_env_values_use_defaults(env, tmp_path):
     get_settings.cache_clear()
     s = get_settings()
     assert (s.APP_PORT, s.MAX_WORKERS, s.JOB_TIMEOUT, s.RETENTION_DAYS) == (8140, 1, 300, 7)
-    assert s.TTS_URL == "http://bilgehan.local:8122" and s.API_TOKEN == ""
+    assert s.TTS_URL == "http://localhost:8122" and s.API_TOKEN == ""
 
 
 def test_startup_recovers_unexpired_processing(client):
