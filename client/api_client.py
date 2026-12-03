@@ -55,6 +55,28 @@ class Api:
     def geri_bildirim(self, job_id, tur="yanlis"):
         return self._istek("POST", f"/api/geri-bildirim/{job_id}", json={"tur": tur}).json()
 
+    def gecmis(self, tahta_id, limit=50):
+        d = self._istek("GET", "/api/gecmis", params={"tahta_id": tahta_id, "limit": limit}).json()
+        return d if isinstance(d, list) else []
+
+    def soru_resmi(self, job_id, hedef):
+        """Soru küçük resmini hedef yoluna indirir (varsa indirmez); yolu döner."""
+        hedef = Path(hedef)
+        if hedef.exists():
+            return str(hedef)
+        hedef.parent.mkdir(parents=True, exist_ok=True)
+        r = self._istek("GET", f"/api/is/{job_id}/soru")
+        gecici = hedef.with_suffix(".part")
+        try:
+            with open(gecici, "wb") as f:
+                for parca in r.iter_content(1 << 16):
+                    f.write(parca)
+            gecici.replace(hedef)
+        except OSError as e:
+            gecici.unlink(missing_ok=True)
+            raise ApiHata("Resim kaydedilemedi") from e
+        return str(hedef)
+
     def video_indir(self, job_id, cache):
         hedef = Path(cache) / f"{job_id}.mp4"
         if hedef.exists():
@@ -77,6 +99,11 @@ class Api:
         gecici.replace(hedef)
         log.info("iş %s aşama=indirme süre=%.1f mb=%.2f", job_id[:8], time.time() - t0, hedef.stat().st_size / 1048576)
         return str(hedef)
+
+
+def video_olanlar(liste):
+    """Geçmişten yalnız videosu hazır olanlar (sunucu sırası korunur)."""
+    return [i for i in liste if isinstance(i, dict) and i.get("video_var") is True]
 
 
 def gonder_yeniden(api, jpeg, tahta_id, istek_id, deneme=3, sleep=time.sleep):
@@ -122,7 +149,7 @@ def izle(api, job_id, baslangic, cache, durdur, sleep=None, now=time.time):
 
 
 def onbellek_temizle(cache, gun=7, now=time.time):
-    for f in Path(cache).glob("*.mp4"):
+    for f in [*Path(cache).glob("*.mp4"), *Path(cache).glob("soru/*.jpg")]:
         try:
             if now() - f.stat().st_mtime > gun * 86400:
                 f.unlink()

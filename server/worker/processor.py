@@ -13,6 +13,7 @@ from server import database as db
 from server.config import get_settings
 from server.schemas import Solution
 from server.utils import zaman
+from server.utils.files import jpeg_bytes
 
 log = logging.getLogger(__name__)
 
@@ -147,6 +148,10 @@ def process(job: dict, ctx: Context) -> tuple[Path, dict]:
         _stage(jid, "voice_generation")
         _stage(jid, "video_render")
         son = "render"
+        try:  # videoda sağ üstte görünecek soru görseli; yoksa/okunamazsa eski düzen
+            (workdir / "soru.jpg").write_bytes(jpeg_bytes(Path(job["image_path"]), 800))
+        except (OSError, ValueError, TypeError) as e:
+            log.info("job %s soru görseli videoya eklenmeyecek: %s", jid[:8], e)
         t1 = time.monotonic()
         with zaman.olc("render_toplam"):
             tmp = ctx.render(solution, workdir)

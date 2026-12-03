@@ -82,28 +82,33 @@ def get_by_istek(istek_id: str) -> dict | None:
     return dict(row) if row else None
 
 
-def list_recent(limit: int) -> list[dict]:
+def list_recent(limit: int, tahta_id: str | None = None) -> list[dict]:
+    where, args = ("WHERE j.tahta_id=? ", [tahta_id]) if tahta_id else ("", [])
     with closing(connect()) as c:
         rows = c.execute(
             "SELECT j.id, j.tahta_id, j.status, j.stage, j.progress, j.subject, j.message, j.created_at,"
-            " j.updated_at, g.tur AS geri_bildirim FROM jobs j LEFT JOIN geri_bildirim g ON g.job_id=j.id"
-            " ORDER BY j.created_at DESC, j.rowid DESC LIMIT ?", (limit,)
+            " j.updated_at, j.image_path, j.video_path, j.meta_json, g.tur AS geri_bildirim"
+            " FROM jobs j LEFT JOIN geri_bildirim g ON g.job_id=j.id " + where +
+            "ORDER BY j.created_at DESC, j.rowid DESC LIMIT ?", (*args, limit)
         ).fetchall()
     return [dict(r) for r in rows]
 
 
 def save_feedback(job_id: str, tur: str, notu: str | None) -> None:
-    """Aynı iş için tekrar çağrı son kaydı günceller."""
+    """Aynı iş için tekrar çağrı son değeri yazar; tur değişmediyse created_at (24 sa saklama saati) korunur."""
     with closing(connect()) as c:
         c.execute(
             "INSERT INTO geri_bildirim (job_id, tur, notu, created_at) VALUES (?,?,?,?)"
-            " ON CONFLICT(job_id) DO UPDATE SET tur=excluded.tur, notu=excluded.notu, created_at=excluded.created_at",
+            " ON CONFLICT(job_id) DO UPDATE SET notu=excluded.notu,"
+            " created_at=CASE WHEN tur=excluded.tur THEN created_at ELSE excluded.created_at END,"
+            " tur=excluded.tur",
             (job_id, tur, notu, now_iso()))
 
 
-def feedback_job_ids() -> set[str]:
+def feedback_map() -> dict[str, tuple[str, str]]:
+    """job_id -> (tur, created_at ISO)."""
     with closing(connect()) as c:
-        return {r[0] for r in c.execute("SELECT job_id FROM geri_bildirim")}
+        return {r[0]: (r[1], r[2]) for r in c.execute("SELECT job_id, tur, created_at FROM geri_bildirim")}
 
 
 def claim_job() -> dict | None:

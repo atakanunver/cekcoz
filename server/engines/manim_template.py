@@ -19,6 +19,8 @@ ACCENT = "#FFD60A"
 FONT = "DejaVu Sans"
 MAX_W = 12.6
 FLOOR = -2.3  # alttaki 220 px (1.63 birim) istemci düğmelerine ayrılmış: içerik y < FLOOR'a inmez
+SORU_W, SORU_H, SORU_KENAR = 0.28 * 14.2222, 0.30 * 8.0, 0.25  # sağ üst soru görseli kutusu (birim)
+CX = 0.0  # içerik sütununun merkez x'i; soru görseli varsa sola kayar, MAX_W daralır
 
 
 def place_below(extra, ref):
@@ -28,7 +30,8 @@ def place_below(extra, ref):
     return extra.next_to(ref, DOWN, buff=0.35)
 
 
-def fit(mob, max_w=MAX_W, max_h=None):
+def fit(mob, max_w=None, max_h=None):
+    max_w = max_w or MAX_W
     if mob.width > max_w:
         mob.scale_to_fit_width(max_w)
     if max_h and mob.height > max_h:
@@ -37,6 +40,7 @@ def fit(mob, max_w=MAX_W, max_h=None):
 
 
 def wrapped(text, size, color=FG, width=46):
+    width = int(width * MAX_W / 12.6)  # soru görseli varsa sütun daraldığı için satırlar da kısalır
     return Text(textwrap.fill(text, width), font=FONT, font_size=size, color=color, line_spacing=0.9)
 
 
@@ -82,6 +86,27 @@ def items_of(step):
     return parts
 
 
+def soru_ekle(scene):
+    """workdir/soru.jpg varsa sağ üste beyaz çerçeveli koyar; içerik sütununu görselin soluna daraltır."""
+    global MAX_W, CX
+    path = Path(__file__).parent / "soru.jpg"
+    if not path.is_file():
+        return
+    try:
+        img = ImageMobject(str(path))
+        img.scale_to_fit_width(SORU_W)
+        if img.height > SORU_H:
+            img.scale_to_fit_height(SORU_H)
+        img.to_corner(UR, buff=SORU_KENAR)
+        frame = SurroundingRectangle(img, color=WHITE, buff=0, stroke_width=2)
+    except Exception:
+        return
+    scene.add(img, frame)
+    left = img.get_left()[0] - 0.3
+    MAX_W = min(MAX_W, left + config.frame_width / 2 - 0.4)
+    CX = (left - config.frame_width / 2 + 0.4) / 2
+
+
 class CozumSahnesi(VoiceoverScene):
     def construct(self):
         data = json.loads((Path(__file__).parent / "solution.json").read_text(encoding="utf-8"))
@@ -90,15 +115,16 @@ class CozumSahnesi(VoiceoverScene):
         steps = data["steps"]
         n = len(steps)
         notice = None
+        soru_ekle(self)
         if not data["verification"]["verified"]:
             notice = Text("Doğrulanmadı — öğretmen kontrolü önerilir", font=FONT, font_size=22, color="#FFA94D")
-            notice.to_corner(UR, buff=0.12)
+            notice.to_corner(UL, buff=0.12)
             self.add(notice)
         title = prev = expl = None
         chapters = []
         for i, st in enumerate(steps):
             new_title = fit(Text(f"{i + 1}/{n}  {st['title']}", font=FONT, font_size=52, color=ACCENT), max_h=0.9)
-            new_title.to_edge(UP, buff=0.5)
+            new_title.move_to(RIGHT * CX).to_edge(UP, buff=0.5)
             vtype, math = st["visual_type"], st["math"]
             main = extra = graph = None
             if vtype in ("text", "list"):
@@ -108,22 +134,22 @@ class CozumSahnesi(VoiceoverScene):
                     main = fit(VGroup(*rows).arrange(DOWN, aligned_edge=LEFT, buff=0.35), max_h=4.3)
                 else:
                     main = fit(wrapped(math or st["explanation"], 44, width=48), max_h=4.3)
-                main.move_to(UP * 0.2)
+                main.move_to(RIGHT * CX + UP * 0.2)
                 if math and vtype == "text":
-                    fit(main, max_h=2.2).move_to(UP * 1.2)
+                    fit(main, max_h=2.2).move_to(RIGHT * CX + UP * 1.2)
                     extra = place_below(wrapped(st["explanation"], 38, width=58), main)
             else:
                 f = to_expr(math) if vtype == "graph" and math else None
                 if math:
                     main = make_math(math, 64 if f is not None else 72)
                     fit(main, max_h=1.1 if f is not None else 2.0)
-                    main.move_to(UP * (1.95 if f is not None else 1.2))
+                    main.move_to(RIGHT * CX + UP * (1.95 if f is not None else 1.2))
                     if f is not None:
                         graph = self.make_graph(f)
                     ref = VGroup(graph[0][0], graph[1]) if graph is not None else main
                     extra = place_below(wrapped(st["explanation"], 38, width=58), ref)
                 else:
-                    main = fit(wrapped(st["explanation"], 44, width=48), max_h=4.3).move_to(UP * 0.2)
+                    main = fit(wrapped(st["explanation"], 44, width=48), max_h=4.3).move_to(RIGHT * CX + UP * 0.2)
             chapters.append({"title": st["title"], "start": round(self.renderer.time, 3)})
             with self.voiceover(text=st["narration"]) as tracker:
                 rt = min(tracker.duration * 0.6, 2.5)
@@ -155,10 +181,10 @@ class CozumSahnesi(VoiceoverScene):
         chapters.append({"title": "Cevap", "start": round(self.renderer.time, 3)})
         outs = [FadeOut(m) for m in (title, expl, prev) if m is not None]
         self.play(*outs, run_time=0.5)
-        ans = fit(Text(data["final_answer"], font=FONT, font_size=64, color=ACCENT), max_h=2.5)
+        ans = fit(Text(data["final_answer"], font=FONT, font_size=64, color=ACCENT), max_w=MAX_W - 0.7, max_h=2.5)
         label = Text("Cevap", font=FONT, font_size=44, color=FG).next_to(ans, UP, buff=0.7)
         box = SurroundingRectangle(ans, color=ACCENT, buff=0.35, stroke_width=6)
-        VGroup(label, ans, box).move_to(UP * 0.4)
+        VGroup(label, ans, box).move_to(RIGHT * CX + UP * 0.4)
         with self.voiceover(text=data["final_narration"]) as tracker:
             self.play(FadeIn(label), Write(ans), run_time=min(tracker.duration * 0.5, 1.5))
             self.play(Create(box), run_time=0.6)
@@ -191,10 +217,10 @@ class CozumSahnesi(VoiceoverScene):
             ylo, yhi = ylo - 0.5, yhi + 0.5
             xs_step = max(1, round((hi - lo) / 8))
             ys_step = max(1, round((yhi - ylo) / 6))
-            axes = Axes(x_range=[lo, hi, xs_step], y_range=[ylo, yhi, ys_step], x_length=8.0, y_length=2.4,
+            axes = Axes(x_range=[lo, hi, xs_step], y_range=[ylo, yhi, ys_step], x_length=min(8.0, MAX_W - 1.0), y_length=2.4,
                         axis_config={"color": FG}, tips=False)
             curve = axes.plot(lambda t: float(fn(t)), x_range=[lo, hi], color=ACCENT, use_smoothing=False)
-            VGroup(axes, curve).move_to(UP * 0.2)
+            VGroup(axes, curve).move_to(RIGHT * CX + UP * 0.2)
             pts = VGroup(*[Dot(axes.c2p(r, 0), color=RED, radius=0.12) for r in roots],
                          *[Text(f"{r:g}", font=FONT, font_size=26, color=FG).next_to(axes.c2p(r, 0), DOWN, buff=0.18)
                            for r in roots])

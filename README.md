@@ -40,18 +40,20 @@ Sıfırdan kurulum: sistem paketleri (`libcairo2-dev libpango1.0-dev texlive-lat
 Önemli anahtarlar: `LLM_BASE_URL`, `LLM_API_KEY` (CLIProxy istemci anahtarı), `VISION_MODELS` (virgüllü yedek sırası), `CODEGEN_MODELS` (yedek Manim kodu için CLIProxy modelleri), `TTS_URL`, `TTS_SPEED` (varsayılan 0.85), `MAX_WORKERS`, `JOB_TIMEOUT`, `API_TOKEN` (doluysa istemci `X-Token` gönderir), `RETENTION_DAYS`. Boş değer = varsayılan.
 
 ## API
-`POST /api/coz` (multipart `image`, `tahta_id`, `istek_id`) · `GET /api/durum/{id}` · `GET /api/video/{id}` (Range) · `GET /api/video/{id}/bilgi` · `POST /api/geri-bildirim/{id}` (JSON `{"tur":"yanlis","not":"..."}`, ≤500 kr; aynı iş için tekrar = güncelleme; `/api/gecmis` her işte `geri_bildirim` gösterir) · `GET /api/gecmis` · `DELETE /api/is/{id}` · `GET /api/saglik`
+`POST /api/coz` (multipart `image`, `tahta_id`, `istek_id`) · `GET /api/durum/{id}` · `GET /api/video/{id}` (Range) · `GET /api/video/{id}/bilgi` · `POST /api/geri-bildirim/{id}` (JSON `{"tur":"begen"|"begenme"|"yanlis","not":"..."}`, ≤500 kr; `yanlis` = `begenme` olarak kaydedilir; yanıt `{"ok":true,"tur":"<kaydedilen>"}`; tekrar çağrı son değeri yazar; 404 bilinmeyen iş, 422 geçersiz tur) · `GET /api/gecmis?tahta_id=&limit=` (1..200, vars. 20; en yeni önce; her öğe: durum alanları + `topic`, `final_answer`, `geri_bildirim` (`begen`/`begenme`/null), `video_var`, `soru_url`) · `GET /api/is/{id}/soru` (yüklenen soru görseli, JPEG, en uzun kenar ≤800 px; yoksa 404) · `DELETE /api/is/{id}` · `GET /api/saglik`
 
 ## Tahta istemcisi (fenlab)
 `client/` — PyQt6, yalnız ekran görüntüsü + HTTP; ağır iş yok (RSS ~65 MB, boşta CPU ~0).
 Kurulum Farabi'den: `SSHPASS=<parola> client/kur_fenlab.sh` → `~/cekcoz-istemci` (wheelhouse ile çevrimdışı venv) + `~/.config/autostart/cekcoz.desktop`. Ayar `~/.config/cekcoz/ayar.json`.
-Durumlar: kırmızı hazır · sarı işleniyor · yeşil video hazır · turuncu hata (dokununca kırmızı). Uzun basma: konumu sıfırla / kapat.
-Adım adım oynatma (`client/adim.lua`, mpv): video her adım (MP4 bölümü) sonunda durur; alttaki bantta ◀ Önceki · ⟲ Tekrar · ▶ Devam · ✕ Kapat. Oynarken ekrana dokunmak da duraklatır. Sunucu videonun alt %20'sini bu bant için boş bırakır.
+Durumlar: kırmızı hazır · sarı işleniyor · yeşil video hazır · turuncu hata. Uzun basma: konumu sıfırla / kapat.
+Dokununca simge listesi: ▶ Son video · ✂ Soru seç (donmuş ekranda parmakla çerçeve → ✓ Çöz; Tüm ekran / İptal) · 🕘 Geçmiş (bu tahtanın videoları, soru resmi, 👍/👎, dokun → oynat) · ✕.
+Oynatıcı (`client/adim.lua`, mpv): video akar, alt bant hep görünür: ◀ Önceki · ⟲ Tekrar · ⏸ Dur/▶ Devam · 👍 Beğen · 👎 Beğenme (yanlış/eksik) · ✕ Kapat. Videoda sağ üstte soru resmi; alt %20 bant için boş.
+Saklama: 👎 1 gün sonra, işaretsiz RETENTION_DAYS (7) sonra silinir; 👍 silinmez.
 
 ## Sorun giderme
 - `journalctl -u cekcoz-worker -f` — `vision model=<m> süre=.. sonuç=HTTP 503` (WARNING) = o model düştü, sıradakine geçildi.
 - "Neden bu kadar bekledik?": `journalctl -u cekcoz-worker | grep aşama=` — her işte tek satır: `job <id8> aşama=<vision|dogrulama|tts|render|mux|toplam> süre=<sn> [ek]`; hata: `job <id8> HATA aşama=<ad> süre=<sn> : <detay>`. Süreler `GET /api/video/{id}/bilgi` içinde `sureler`, `model`, `render_yolu` olarak da var.
-- Yanlış çözüm bildirimi: `journalctl -u cekcoz-api | grep "GERI BILDIRIM"`; çözümün tam JSON'u `outputs/<job_id>.json`. Geri bildirimli işlerin görseli/json/mp4'ü temizlikte silinmez.
+- Yanlış çözüm bildirimi: `journalctl -u cekcoz-api | grep "GERI BILDIRIM"`; çözümün tam JSON'u `outputs/<job_id>.json`. Saklama: 👍 (`begen`) işlerin mp4/json/görseli hiç silinmez; 👎 (`begenme`) olanlarınki geri bildirimden 24 saat sonra silinir (DB satırı ve log kalır); işaretsizler `RETENTION_DAYS` (7) sonra silinir. Temizlik worker döngüsünde saatte bir çalışır. Videoda sağ üstte soru görseli görünür (görsel okunamazsa eski düzen).
 - `/api/saglik` `llm:false` → CLIProxy anahtarı / servis; `tts:false` → bilgehan `ema-tts`.
 - Tahtada: `~/.cache/cekcoz/istemci.log`.
 

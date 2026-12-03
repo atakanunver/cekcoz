@@ -57,6 +57,36 @@ def test_slayt_tarih(fake_tts, tmp_path):
     assert abs(ch[1] - (1.5 + 1.5)) < 0.05  # ses 1,5 sn + 1,5 sn bekleme
 
 
+def test_slayt_soru_gorseli_sag_ustte(fake_tts, tmp_path):
+    from PIL import Image
+    w = tmp_path / "w"
+    w.mkdir()
+    Image.new("RGB", (800, 300), "#FF0000").save(w / "soru.jpg")
+    slide_engine.render_slides(load("tarih"), w)
+    kart = Image.open(w / "cards" / "card_0.png")
+    kirmizi = [x for x in range(slide_engine.W) if kart.getpixel((x, 100))[0] > 240 and kart.getpixel((x, 100))[1] < 15]
+    assert kirmizi and max(kirmizi) > 1750  # sağ üstte görsel
+    assert max(kirmizi) - min(kirmizi) <= slide_engine.W * 0.28
+    assert min(kirmizi) > 1200
+
+
+def test_slayt_soru_gorseli_yoksa_eski_duzen(fake_tts, tmp_path):
+    slide_engine.render_slides(load("tarih"), tmp_path / "w")
+    from PIL import Image
+    assert Image.open(tmp_path / "w" / "cards" / "card_0.png").getpixel((1850, 100)) == (10, 17, 40)
+
+
+@pytest.mark.slow
+def test_manim_sablon_soru_gorselli(fake_tts, tmp_path):
+    import shutil
+    from server.engines import render
+    w = tmp_path / "w"
+    w.mkdir()
+    shutil.copyfile(FIX / "denklem.png", w / "soru.jpg")  # uzantı önemsiz; Pillow içeriğe bakar
+    out = render(load("matematik"), w)
+    assert validate_mp4(out)["duration"] > 5
+
+
 @pytest.mark.slow
 def test_manim_sablon_matematik(fake_tts, tmp_path):
     from server.engines import render

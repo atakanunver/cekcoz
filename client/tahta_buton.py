@@ -16,6 +16,9 @@ from PyQt6.QtWidgets import QApplication, QLabel, QMenu, QWidget
 import api_client as ac
 import durum as dm
 import screenshot
+from gecmis import GecmisPencere
+from menu import SimgeListesi
+from secim import SecimEkrani
 from video_player import Oynatici
 
 CACHE = Path(os.path.expanduser("~/.cache/cekcoz"))
@@ -67,6 +70,7 @@ class Dugme(QWidget):
         self.bas = self.pos0 = None
         self.t_tap = self.t_gonder = self.t_goruntu = None
         self.surukleme = self.uzun_oldu = False
+        self.liste = self.secim = self.gecmis = None
         ekran = QGuiApplication.primaryScreen()
         ekran.geometryChanged.connect(self.klemp)
         ekran.availableGeometryChanged.connect(self.klemp)
@@ -179,26 +183,61 @@ class Dugme(QWidget):
 
     # --- iş akışı ---
     def dokun(self):
-        islem = self.d.tikla()
-        if islem == "yakala":
+        if self.d.durum == dm.TURUNCU:
+            self.d.tikla()  # turuncu -> kırmızı
+            self.durum_degisti()
+        self.liste_ac()
+
+    def liste_ac(self):
+        sari = self.d.durum == dm.SARI
+        ogeler = [("sec", "cerceve", "Soru seç", not sari, "#1565C0"),
+                  ("gecmis", "saat", "Geçmiş", True, "#455A64"),
+                  ("kapat", "carpi", "Kapat", True, "#B71C1C")]
+        if self.d.durum == dm.YESIL:
+            ogeler.insert(0, ("oynat", "oynat", "Son video", True, "#2E7D32"))
+        self.liste = SimgeListesi(ogeler)
+        self.liste.secildi.connect(self.liste_komut)
+        self.liste.goster(self.frameGeometry(), QGuiApplication.primaryScreen().availableGeometry())
+
+    def liste_komut(self, ad):
+        if ad == "oynat":
+            self.oynat()
+        elif ad == "sec":
             self.t_tap = time.time()
             self.hide()
-            QTimer.singleShot(200, self.yakala)
-        elif islem == "oynat":
+            QTimer.singleShot(250, self.sec_yakala)
+        elif ad == "gecmis":
+            self.hide()
+            if self.gecmis is None:
+                self.gecmis = GecmisPencere(self.api, self.ayar["tahta_id"], CACHE, self.calistir)
+                self.gecmis.kapandi.connect(self.show)
+            self.gecmis.ac()
+
+    def oynat(self):
+        if self.d.tikla() == "oynat":
             self.hide()
             self.oynatici.oynat(str(CACHE / f"{self.d.job_id}.mp4"))
             if self.t_tap:
                 log.info("iş %s aşama=oynatma_baslangici dokunmadan_oynatmaya_süre=%.1f", self.d.job_id[:8], time.time() - self.t_tap)
                 self.t_tap = None
-        else:
-            self.durum_degisti()
 
-    def yakala(self):
-        jpeg = screenshot.jpeg_al()
+    def sec_yakala(self):
+        img = screenshot.goruntu_al()
         self.t_goruntu = time.time()
-        self.show()
-        if not jpeg:
+        if img is None:
             log.warning("aşama=ekran_goruntusu hata süre=%.1f", self.t_goruntu - self.t_tap)
+            self.show()
+            self.d.hata("Ekran görüntüsü alınamadı")
+            return self.durum_degisti()
+        self.secim = SecimEkrani(img)
+        self.secim.secildi.connect(self.secildi)
+        self.secim.iptal.connect(self.show)
+        self.secim.goster()
+
+    def secildi(self, img):
+        self.show()
+        jpeg = screenshot.jpeg_kodla(img)
+        if not jpeg:
             self.d.hata("Ekran görüntüsü alınamadı")
             return self.durum_degisti()
         istek_id = str(uuid.uuid4())

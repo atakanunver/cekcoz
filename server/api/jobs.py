@@ -7,13 +7,14 @@ from pathlib import Path
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Response, UploadFile
 from PIL import Image, UnidentifiedImageError
 from pydantic import BaseModel, ConfigDict, Field
 
 from server import database as db
 from server.config import get_settings
 from server.schemas import JobCreated, JobStatus
+from server.utils.files import jpeg_bytes
 
 log = logging.getLogger(__name__)
 MAX_SIDE = 8000
@@ -85,7 +86,7 @@ def durum(job_id: str):
 
 class GeriBildirim(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
-    tur: Literal["yanlis"]
+    tur: Literal["begen", "begenme", "yanlis"]
     notu: str | None = Field(default=None, alias="not", max_length=500)
 
 
@@ -94,19 +95,45 @@ def geri_bildirim(job_id: str, body: GeriBildirim):
     j = db.get_job(job_id)
     if j is None:
         raise HTTPException(404, "İş bulunamadı")
-    db.save_feedback(job_id, body.tur, body.notu)
+    tur = "begenme" if body.tur == "yanlis" else body.tur  # "yanlis": eski istemciler için
+    db.save_feedback(job_id, tur, body.notu)
     try:
         meta = json.loads(j["meta_json"] or "{}")
     except ValueError:
         meta = {}
-    log.warning('GERI BILDIRIM job=%s tur=%s ders=%s model=%s cevap="%s"', job_id, body.tur,
-                j["subject"] or meta.get("subject"), meta.get("model"), meta.get("final_answer"))
-    return {"ok": True}
+    log.log(logging.WARNING if tur == "begenme" else logging.INFO,
+            'GERI BILDIRIM job=%s tur=%s ders=%s model=%s cevap="%s"', job_id, tur,
+            j["subject"] or meta.get("subject"), meta.get("model"), meta.get("final_answer"))
+    return {"ok": True, "tur": tur}
 
 
 @router.get("/gecmis")
-def gecmis(limit: int = 20):
-    return [{"job_id": r.pop("id"), **r} for r in db.list_recent(max(1, min(limit, 200)))]
+def gecmis(limit: int = 20, tahta_id: str | None = None):
+    sonuc = []
+    for r in db.list_recent(max(1, min(limit, 200)), tahta_id or None):
+        try:
+            meta = json.loads(r.pop("meta_json") or "{}")
+        except ValueError:
+            meta = {}
+        video, gorsel = r.pop("video_path"), r.pop("image_path")
+        jid = r.pop("id")
+        sonuc.append({
+            "job_id": jid, **r, "topic": meta.get("topic"), "final_answer": meta.get("final_answer"),
+            "video_var": r["status"] == "completed" and bool(video) and Path(video).is_file(),
+            "soru_url": f"/api/is/{jid}/soru" if gorsel and Path(gorsel).is_file() else None})
+    return sonuc
+
+
+@router.get("/is/{job_id}/soru")
+def soru(job_id: str):
+    j = db.get_job(job_id)
+    if j is None or not j["image_path"] or not Path(j["image_path"]).is_file():
+        raise HTTPException(404, "Soru görseli yok")
+    try:
+        data = jpeg_bytes(Path(j["image_path"]), 800)
+    except (OSError, ValueError):
+        raise HTTPException(404, "Soru görseli okunamadı")
+    return Response(data, media_type="image/jpeg")
 
 
 @router.delete("/is/{job_id}", response_model=JobStatus)

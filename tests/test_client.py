@@ -203,3 +203,106 @@ def test_indirme_hatasi_loglanir(agsahte, tmp_path, caplog):
     with caplog.at_level("WARNING", logger="cekcoz"), pytest.raises(ac.ApiHata):
         ac.Api("http://x").video_indir("abcdefgh-1", tmp_path)
     assert "iş abcdefgh aşama=indirme hata" in caplog.text
+
+
+# --- P8: geçmiş, soru resmi, video_var süzme ---
+def test_gecmis_url_parametre_baslik(agsahte):
+    kuyruk, cagrilar = agsahte
+    kuyruk.append(Yanit(200, [{"job_id": "a"}]))
+    assert ac.Api("http://x:1/", "tok").gecmis("fenlab", 30) == [{"job_id": "a"}]
+    yontem, url, kw = cagrilar[0]
+    assert (yontem, url) == ("GET", "http://x:1/api/gecmis")
+    assert kw["params"] == {"tahta_id": "fenlab", "limit": 30} and kw["headers"] == {"X-Token": "tok"}
+    kuyruk.append(Yanit(200, [])); ac.Api("http://x").gecmis("t")
+    assert cagrilar[1][2]["params"]["limit"] == 50
+    kuyruk.append(Yanit(200, {"beklenmeyen": 1}))
+    assert ac.Api("http://x").gecmis("t") == []
+
+
+def test_video_var_false_suzulur():
+    liste = [{"job_id": "1", "video_var": True}, {"job_id": "2", "video_var": False},
+             {"job_id": "3"}, {"job_id": "4", "video_var": True}]
+    assert [i["job_id"] for i in ac.video_olanlar(liste)] == ["1", "4"]
+
+
+def test_soru_resmi_indirir_ve_onbellekler(agsahte, tmp_path):
+    kuyruk, cagrilar = agsahte
+    kuyruk.append(Yanit(200, icerik=b"jpg"))
+    hedef = tmp_path / "soru" / "j1.jpg"
+    assert ac.Api("http://x").soru_resmi("j1", hedef) == str(hedef) and hedef.read_bytes() == b"jpg"
+    assert cagrilar[0][:2] == ("GET", "http://x/api/is/j1/soru")
+    ac.Api("http://x").soru_resmi("j1", hedef)  # önbellekten: yeni istek yok
+    assert len(cagrilar) == 1
+    kuyruk.append(Yanit(404, {"detail": "yok"}))
+    with pytest.raises(ac.ApiHata):
+        ac.Api("http://x").soru_resmi("j2", tmp_path / "soru" / "j2.jpg")
+    assert not (tmp_path / "soru" / "j2.jpg").exists()
+
+
+@pytest.mark.parametrize("tur", ["begen", "begenme"])
+def test_geri_bildirim_tur(agsahte, tur):
+    kuyruk, cagrilar = agsahte
+    kuyruk.append(Yanit(200, {"ok": True, "tur": tur}))
+    ac.Api("http://x").geri_bildirim("j", tur)
+    assert cagrilar[0][2]["json"] == {"tur": tur}
+
+
+def test_eski_soru_resmi_temizlenir(tmp_path):
+    import os
+    (tmp_path / "soru").mkdir()
+    eski, yeni = tmp_path / "soru" / "a.jpg", tmp_path / "soru" / "b.jpg"
+    eski.write_bytes(b"1"); yeni.write_bytes(b"2")
+    os.utime(eski, (1, 1))
+    ac.onbellek_temizle(tmp_path)
+    assert not eski.exists() and yeni.exists()
+
+
+# --- P8: seçim kırpma / konum (Qt gerekir; yoksa atlanır) ---
+def _qt():
+    import os
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    pytest.importorskip("PyQt6.QtWidgets")
+
+
+@pytest.mark.parametrize("dpr,resim", [(1.0, (1920, 1080)), (1.25, (2400, 1350))])
+def test_kirp_dpr_ve_ters_surukleme(dpr, resim):
+    _qt()
+    from secim import kirp_hesapla
+    ileri = kirp_hesapla((100, 200), (500, 600), (1920, 1080), resim)
+    ters = kirp_hesapla((500, 600), (100, 200), (1920, 1080), resim)
+    assert ileri == ters == (round(100 * dpr), round(200 * dpr), round(400 * dpr), round(400 * dpr))
+    # ekran dışına taşan sürükleme kenara kırpılır
+    x, y, w, h = kirp_hesapla((1800, 1000), (2500, 1500), (1920, 1080), resim)
+    assert x + w <= resim[0] and y + h <= resim[1]
+
+
+def test_kucuk_secim_reddedilir():
+    _qt()
+    from secim import kirp_hesapla
+    assert kirp_hesapla((10, 10), (60, 400), (1920, 1080), (1920, 1080)) is None
+    assert kirp_hesapla((10, 10), (70, 70), (1920, 1080), (1920, 1080)) == (10, 10, 60, 60)
+
+
+def test_liste_ve_coz_konumu_ekrana_sigar():
+    _qt()
+    from PyQt6.QtCore import QRect
+    from menu import liste_konum
+    from secim import coz_konum
+    ekran = QRect(0, 0, 1920, 1080)
+    # sağ-alt köşedeki düğme: liste yukarı ve sola açılır
+    x, y = liste_konum(QRect(1832, 992, 64, 64), (320, 450), ekran)
+    assert x + 320 <= 1920 and y + 450 <= 992
+    # sol-üst köşede: aşağı ve sağa
+    x, y = liste_konum(QRect(24, 24, 64, 64), (320, 450), ekran)
+    assert x == 24 and y >= 88
+    # ✓ Çöz: seçim sağ kenara dayalıysa sola/alta, hep ekranda
+    for secim in (QRect(100, 100, 400, 300), QRect(1500, 300, 420, 500), QRect(0, 0, 1920, 1080)):
+        x, y = coz_konum(secim, (230, 110), ekran, 140)
+        assert 0 <= x and x + 230 <= 1920 and 0 <= y and y + 110 <= 1080 - 140
+
+
+def test_gecmis_yardimcilari():
+    _qt()
+    from gecmis import kisalt, zaman_yaz
+    assert kisalt("a  b\n c", 50) == "a b c" and kisalt("x" * 200, 10) == "x" * 9 + "…" and kisalt(None) == ""
+    assert zaman_yaz("2026-12-03T10:15:00") == "03.12 10:15" and zaman_yaz(None) == "" and zaman_yaz("saçma") == ""

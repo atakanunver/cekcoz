@@ -39,3 +39,7 @@ Neden: Öğretmen tahtada gpt-6-luna'nın yanlış çözdüğü soruyu bildirdi 
 ## 2026-12-03 - Sürekli oynatma, aşama süre logları, "yanlış" geri bildirimi, Manim 720p
 Ne yapıldı: Oynatıcı adım sonunda durmaz, alt bant hep görünür (Önceki/Tekrar/Dur-Devam/Yanlış/Kapat). Worker her aşamayı `job <id8> aşama=<ad> süre=..` diye loglar, süreler meta_json `sureler`'de. `POST /api/geri-bildirim/{id}` → `geri_bildirim` tablosu + WARNING log; çözüm JSON'u `outputs/<id>.json`, işaretli işler temizlikten muaf. Manim 1280x720 (slayt 1080p kaldı).
 Neden: Öğretmen geri bildirimi (adımda durma yerine akış + dur butonu; yanlış çözümü bildirme). Ölçüm: tahtadan bir iş 95 sn (vision 60, render 33); httpx satırlarından aşama süreleri okunamıyordu. 720p kullanıcı kararı; yeni ölçümde aynı soru 42,6 sn (vision 18,4, render 21,3).
+
+## 2026-12-03 - Bölge seçimi, geçmiş, 👍/👎 ve saklama
+Ne yapıldı: Buton dokunuşu simge listesi açar (Son video / Soru seç / Geçmiş). Soru seç: donmuş ekranda çerçeve → yalnız kırpıntı gönderilir. Videoda sağ üstte soru resmi (Manim/slayt içinde, ek kodlama yok). Geri bildirim begen/begenme (eski "yanlis" = begenme). 👎 1 gün, işaretsiz 7 gün sonra silinir, 👍 süresiz.
+Neden: Öğretmen isteği (pratik tek dokunuş, geçmişi izleme, yanlış/eksik çözümü işaretleme). Kırpıntı buluta giden ekran verisini de azaltır. Simgeler QPainter/ASS vektörüyle çizilir: Pardus'ta renkli emoji yazı tipi garanti değil.

@@ -210,32 +210,99 @@ def test_geri_bildirim(client, caplog):
     jid = _bitmis_is(client)
     assert client.get("/api/gecmis").json()[0]["geri_bildirim"] is None
     r = client.post(f"/api/geri-bildirim/{jid}", json={"tur": "yanlis", "not": "cevap 3 olmalı"})
-    assert r.status_code == 200 and r.json() == {"ok": True}
-    assert client.post(f"/api/geri-bildirim/{jid}", json={"tur": "yanlis"}).status_code == 200  # idempotent
-    assert client.get("/api/gecmis").json()[0]["geri_bildirim"] == "yanlis"
-    assert any("GERI BILDIRIM" in r.getMessage() and f"job={jid}" in r.getMessage() for r in caplog.records)
-    assert client.post("/api/geri-bildirim/yok", json={"tur": "yanlis"}).status_code == 404
+    assert r.status_code == 200 and r.json() == {"ok": True, "tur": "begenme"}  # yanlis -> begenme
+    assert client.post(f"/api/geri-bildirim/{jid}", json={"tur": "begenme"}).status_code == 200  # idempotent
+    assert client.get("/api/gecmis").json()[0]["geri_bildirim"] == "begenme"
+    assert any("GERI BILDIRIM" in r.getMessage() and f"job={jid}" in r.getMessage() and "tur=begenme" in r.getMessage()
+               and r.levelname == "WARNING" for r in caplog.records)
+    assert client.post("/api/geri-bildirim/yok", json={"tur": "begen"}).status_code == 404
     assert client.post(f"/api/geri-bildirim/{jid}", json={"tur": "doğru"}).status_code in (400, 422)
-    assert client.post(f"/api/geri-bildirim/{jid}", json={"tur": "yanlis", "not": "x" * 501}).status_code in (400, 422)
+    assert client.post(f"/api/geri-bildirim/{jid}", json={"tur": "begen", "not": "x" * 501}).status_code in (400, 422)
+
+
+def test_geri_bildirim_degistirilebilir(client):
+    jid = _bitmis_is(client)
+    assert client.post(f"/api/geri-bildirim/{jid}", json={"tur": "begen"}).json() == {"ok": True, "tur": "begen"}
+    assert client.get("/api/gecmis").json()[0]["geri_bildirim"] == "begen"
+    assert client.post(f"/api/geri-bildirim/{jid}", json={"tur": "begenme"}).json()["tur"] == "begenme"
+    assert client.get("/api/gecmis").json()[0]["geri_bildirim"] == "begenme"
+    assert client.post(f"/api/geri-bildirim/{jid}", json={"tur": "begen"}).status_code == 200
+    assert client.get("/api/gecmis").json()[0]["geri_bildirim"] == "begen"
+
+
+def test_gecmis_tahta_suzme_ve_alanlar(client):
+    a = post_img(client, tahta_id="t1").json()["job_id"]
+    assert work_one()["status"] == "completed"
+    b = post_img(client, tahta_id="t2").json()["job_id"]
+    assert [r["job_id"] for r in client.get("/api/gecmis").json()] == [b, a]  # en yeni önce
+    assert [r["job_id"] for r in client.get("/api/gecmis", params={"tahta_id": "t1"}).json()] == [a]
+    assert client.get("/api/gecmis", params={"tahta_id": "yok"}).json() == []
+    assert len(client.get("/api/gecmis", params={"limit": 1}).json()) == 1
+    r = client.get("/api/gecmis", params={"tahta_id": "t1"}).json()[0]
+    assert r["topic"] == "İkinci dereceden denklem" and r["final_answer"] == "x = 2 veya x = 3"
+    assert r["geri_bildirim"] is None and r["video_var"] is True and r["soru_url"] == f"/api/is/{a}/soru"
+    q = client.get("/api/gecmis", params={"tahta_id": "t2"}).json()[0]  # henüz işlenmedi
+    assert q["topic"] is None and q["final_answer"] is None and q["video_var"] is False and q["soru_url"]
+    os.unlink(db.get_job(a)["video_path"])
+    assert client.get("/api/gecmis", params={"tahta_id": "t1"}).json()[0]["video_var"] is False
+    os.unlink(db.get_job(a)["image_path"])
+    assert client.get("/api/gecmis", params={"tahta_id": "t1"}).json()[0]["soru_url"] is None
+
+
+def test_soru_gorseli(client):
+    import io
+    from PIL import Image
+    jid = post_img(client, data=png_bytes((2400, 1200))).json()["job_id"]
+    r = client.get(f"/api/is/{jid}/soru")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/jpeg"
+    im = Image.open(io.BytesIO(r.content))
+    assert im.format == "JPEG" and im.size == (800, 400)
+    assert client.get("/api/is/yok/soru").status_code == 404
+    os.unlink(db.get_job(jid)["image_path"])
+    assert client.get(f"/api/is/{jid}/soru").status_code == 404
+
+
+def test_soru_token(client, env):
+    env.setenv("API_TOKEN", "gizli")
+    get_settings.cache_clear()
+    assert client.get("/api/is/x/soru").status_code == 401
 
 
 def test_geri_bildirim_token(client, env):
     env.setenv("API_TOKEN", "gizli")
     get_settings.cache_clear()
-    assert client.post("/api/geri-bildirim/x", json={"tur": "yanlis"}).status_code == 401
+    assert client.post("/api/geri-bildirim/x", json={"tur": "begen"}).status_code == 401
 
 
-def test_temizlik_geri_bildirimli_isi_silmez(client):
-    from server.utils.files import cleanup_old
+def _is_dosyalari(client, tur=None, saat_once=0.0, dosya_yasi_gun=8):
+    """Bitmiş iş + mp4/json/görsel (eski zaman damgalı); tur verilirse geri bildirimi saat_once saat önceye yazar."""
+    from datetime import datetime, timedelta, timezone
+    from contextlib import closing
     s = get_settings()
-    a, b = _bitmis_is(client), _bitmis_is(client)
-    db.save_feedback(a, "yanlis", None)
-    dosyalar = []
-    for jid in (a, b):
-        for p in (s.OUTPUT_DIR / f"{jid}.mp4", s.OUTPUT_DIR / f"{jid}.json", s.TEMP_DIR / "uploads" / f"{jid}.png"):
-            p.parent.mkdir(parents=True, exist_ok=True)
-            p.touch()
-            os.utime(p, (1, 1))
-            dosyalar.append(p)
+    jid = _bitmis_is(client)
+    if tur:
+        db.save_feedback(jid, tur, None)
+        with closing(db.connect()) as c:
+            c.execute("UPDATE geri_bildirim SET created_at=? WHERE job_id=?",
+                      ((datetime.now(timezone.utc) - timedelta(hours=saat_once)).isoformat(), jid))
+    dosyalar = [s.OUTPUT_DIR / f"{jid}.mp4", s.OUTPUT_DIR / f"{jid}.json", s.TEMP_DIR / "uploads" / f"{jid}.png"]
+    for p in dosyalar:
+        p.touch()
+        t = time.time() - dosya_yasi_gun * 86400
+        os.utime(p, (t, t))
+    return dosyalar
+
+
+def test_temizlik_saklama_kurallari(client):
+    from server.utils.files import cleanup_old
+    sil_25 = _is_dosyalari(client, "begenme", 25)
+    kal_23 = _is_dosyalari(client, "begenme", 23)
+    kal_begen = _is_dosyalari(client, "begen", 24 * 30, dosya_yasi_gun=30)
+    sil_isaretsiz = _is_dosyalari(client)
+    kal_yeni = _is_dosyalari(client, dosya_yasi_gun=1)
     cleanup_old()
-    assert all(p.exists() for p in dosyalar[:3]) and not any(p.exists() for p in dosyalar[3:])
+    assert not any(p.exists() for p in sil_25 + sil_isaretsiz)
+    assert all(p.exists() for p in kal_23 + kal_begen + kal_yeni)
+    assert len(client.get("/api/gecmis").json()) == 5
+
+

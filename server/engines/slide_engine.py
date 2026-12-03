@@ -2,7 +2,7 @@
 import re
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFont, ImageOps
 
 from server.engines.manim_engine import final_narration
 from server.schemas import Solution
@@ -16,6 +16,8 @@ FONT_DIR = Path("/usr/share/fonts/truetype/dejavu")
 PAD = 1.5
 MARGIN = 120
 SAFE_H = H - 220  # alttaki 220 px istemci düğmelerine ayrılmış: içerik burayı aşmaz
+SORU_MAX = (int(W * 0.28), int(H * 0.30))  # sağ üstteki soru görseli kutusu
+SORU_KENAR = 40
 
 _MATH_SUBS = [(r"\\left|\\right|\\,|\;|\\!", ""), (r"\\quad|\\qquad", "  "), (r"\\cdot", "·"), (r"\\times", "×"),
               (r"\\pm", "±"), (r"\\neq", "≠"), (r"\\leq?", "≤"), (r"\\geq?", "≥"), (r"\\Rightarrow", "⇒"),
@@ -49,6 +51,17 @@ def wrap(draw, text: str, font, max_w: int) -> list[str]:
     return lines
 
 
+def soru_gorseli(path: Path) -> Image.Image | None:
+    """workdir/soru.jpg -> beyaz çerçeveli, kutuya sığan küçük görsel; yoksa/okunamazsa None."""
+    try:
+        with Image.open(path) as im:
+            im = im.convert("RGB")
+        im.thumbnail(SORU_MAX, Image.LANCZOS)
+        return ImageOps.expand(im, border=3, fill="white")
+    except (OSError, ValueError):
+        return None
+
+
 def fit_block(draw, text: str, bold: bool, size: int, min_size: int, max_w: int, max_h: int):
     """Sığana kadar punto küçültür; (satırlar, font, satır_yüksekliği)."""
     while True:
@@ -64,36 +77,39 @@ def fit_block(draw, text: str, bold: bool, size: int, min_size: int, max_w: int,
 
 
 def draw_block(draw, y: int, text: str, color: str, bold: bool, size: int, min_size: int, max_h: int,
-               center: bool = False) -> int:
-    lines, font, lh = fit_block(draw, text, bold, size, min_size, W - 2 * MARGIN, max_h)
+               center: bool = False, right: int = W - MARGIN) -> int:
+    """right: metin sütununun sağ sınırı (soru görseli varsa görselin soluna iner)."""
+    lines, font, lh = fit_block(draw, text, bold, size, min_size, right - MARGIN, max_h)
     for line in lines:
-        x = (W - draw.textlength(line, font=font)) / 2 if center else MARGIN
+        x = MARGIN + (right - MARGIN - draw.textlength(line, font=font)) / 2 if center else MARGIN
         draw.text((x, y), line, font=font, fill=color)
         y += lh
     return y
 
 
-def make_card(path: Path, solution: Solution, idx: int | None, verified: bool) -> None:
-    """idx None -> son cevap kartı."""
+def make_card(path: Path, solution: Solution, idx: int | None, verified: bool, soru: Image.Image | None = None) -> None:
+    """idx None -> son cevap kartı. soru: sağ üst köşeye konan soru görseli."""
     img = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(img)
     n = len(solution.steps)
-    draw_block(d, 40, f"{solution.subject} · {solution.topic}", MUTED, False, 34, 24, 50)
-    d.line([(MARGIN, 100), (W - MARGIN, 100)], fill=MUTED, width=2)
+    right = W - MARGIN
+    if soru is not None:
+        img.paste(soru, (W - SORU_KENAR - soru.width, SORU_KENAR))
+        right = W - SORU_KENAR - soru.width - 40
+    draw_block(d, 40, f"{solution.subject} · {solution.topic}", MUTED, False, 34, 24, 50, right=right)
+    d.line([(MARGIN, 100), (right, 100)], fill=MUTED, width=2)
     if idx is None:
-        y = draw_block(d, 260, "Cevap", FG, True, 64, 64, 90, center=True)
-        draw_block(d, y + 40, solution.final_answer, ACCENT, True, 96, 40, SAFE_H - y - 60, center=True)
+        y = draw_block(d, 260, "Cevap", FG, True, 64, 64, 90, center=True, right=right)
+        draw_block(d, y + 40, solution.final_answer, ACCENT, True, 96, 40, SAFE_H - y - 60, center=True, right=right)
     else:
         st = solution.steps[idx]
-        y = draw_block(d, 150, f"{idx + 1}/{n}  {st.title}", ACCENT, True, 68, 40, 160)
+        y = draw_block(d, 150, f"{idx + 1}/{n}  {st.title}", ACCENT, True, 68, 40, 160, right=right)
         y += 30
         if st.math:
-            y = draw_block(d, y, plain_math(st.math), FG, True, 80, 36, 280) + 30
-        draw_block(d, y, st.explanation, FG, False, 50, 28, SAFE_H - y - 20)
-    if not verified:
-        font = _font(False, 26)
-        text = "Doğrulanmadı — öğretmen kontrolü önerilir"
-        d.text((W - MARGIN - d.textlength(text, font=font), 108), text, font=font, fill=WARN)
+            y = draw_block(d, y, plain_math(st.math), FG, True, 80, 36, 280, right=right) + 30
+        draw_block(d, y, st.explanation, FG, False, 50, 28, SAFE_H - y - 20, right=right)
+    if not verified:  # sol üstte, ayraç çizgisinin altında (sağ üst soru görseline ayrıldı)
+        d.text((MARGIN, 108), "Doğrulanmadı — öğretmen kontrolü önerilir", font=_font(False, 26), fill=WARN)
     img.save(path)
 
 
@@ -105,10 +121,11 @@ def render_slides(solution: Solution, workdir: Path) -> Path:
     with zaman.olc("tts"):
         wavs = [synthesize(t) for t in texts]
     durs = [audio_duration(w) + PAD for w in wavs]
+    soru = soru_gorseli(workdir / "soru.jpg")
     lines = []
     for i, dur in enumerate(durs):
         png = cards / f"card_{i}.png"
-        make_card(png, solution, i if i < len(solution.steps) else None, solution.verification.verified)
+        make_card(png, solution, i if i < len(solution.steps) else None, solution.verification.verified, soru)
         lines += [f"file '{png}'", f"duration {dur:.3f}"]
     lines.append(f"file '{cards / f'card_{len(durs) - 1}.png'}'")  # concat demuxer: son kare
     listfile = workdir / "cards.txt"
