@@ -49,6 +49,7 @@ class EmaTTS(BaseTTS):
     def __init__(self):
         s = get_settings()
         self.url = s.TTS_URL.rstrip("/")
+        self.speed = s.TTS_SPEED
         self.cache = s.TEMP_DIR / "tts_cache"
         self.lock_path = s.TEMP_DIR / "tts.lock"
         self.cache.mkdir(parents=True, exist_ok=True)
@@ -57,7 +58,7 @@ class EmaTTS(BaseTTS):
         last = ""
         for attempt in range(2):
             try:
-                r = httpx.post(f"{self.url}/tts", json={"metin": chunk}, timeout=REQUEST_TIMEOUT)
+                r = httpx.post(f"{self.url}/tts", json={"metin": chunk, "hiz": self.speed}, timeout=REQUEST_TIMEOUT)
                 if r.status_code == 200 and r.content[:4] == b"RIFF":
                     return r.content
                 last = f"HTTP {r.status_code} {r.content[:120]!r}"
@@ -68,7 +69,7 @@ class EmaTTS(BaseTTS):
         raise JobError(TTS_MSG, f"EMA TTS hata: {last} | metin={chunk[:60]!r}")
 
     def _chunk_wav(self, chunk: str) -> Path:
-        path = self.cache / f"{_sha1(chunk)}.wav"
+        path = self.cache / f"{_sha1(f'{self.speed}|{chunk}')}.wav"
         if not path.exists():
             tmp = path.with_suffix(".part")
             tmp.write_bytes(self._request(chunk))
@@ -79,7 +80,7 @@ class EmaTTS(BaseTTS):
         chunks = split_text(text)
         if not chunks:
             raise JobError(TTS_MSG, "boş metin")
-        out = self.cache / f"m_{_sha1(text)}.wav"
+        out = self.cache / f"m_{_sha1(f'{self.speed}|{text}')}.wav"
         if out.exists():
             return out
         with open(self.lock_path, "w") as lock:

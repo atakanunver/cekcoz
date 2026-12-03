@@ -37,7 +37,7 @@ curl -s localhost:8140/api/saglik
 Sıfırdan kurulum: sistem paketleri (`libcairo2-dev libpango1.0-dev texlive-latex-extra texlive-fonts-recommended texlive-lang-european dvisvgm sox ffmpeg`), `install.sh` (yalnız kontrol + venv), `.env.example` → `/opt/cekcoz/.env`.
 
 ## Yapılandırma (`.env`)
-Önemli anahtarlar: `LLM_BASE_URL`, `LLM_API_KEY` (CLIProxy istemci anahtarı), `VISION_MODELS` (virgüllü yedek sırası), `CODEGEN_MODELS` (yedek Manim kodu için CLIProxy modelleri), `TTS_URL`, `MAX_WORKERS`, `JOB_TIMEOUT`, `API_TOKEN` (doluysa istemci `X-Token` gönderir), `RETENTION_DAYS`. Boş değer = varsayılan.
+Önemli anahtarlar: `LLM_BASE_URL`, `LLM_API_KEY` (CLIProxy istemci anahtarı), `VISION_MODELS` (virgüllü yedek sırası), `CODEGEN_MODELS` (yedek Manim kodu için CLIProxy modelleri), `TTS_URL`, `TTS_SPEED` (varsayılan 0.85), `MAX_WORKERS`, `JOB_TIMEOUT`, `API_TOKEN` (doluysa istemci `X-Token` gönderir), `RETENTION_DAYS`. Boş değer = varsayılan.
 
 ## API
 `POST /api/coz` (multipart `image`, `tahta_id`, `istek_id`) · `GET /api/durum/{id}` · `GET /api/video/{id}` (Range) · `GET /api/video/{id}/bilgi` · `GET /api/gecmis` · `DELETE /api/is/{id}` · `GET /api/saglik`
@@ -46,6 +46,7 @@ Sıfırdan kurulum: sistem paketleri (`libcairo2-dev libpango1.0-dev texlive-lat
 `client/` — PyQt6, yalnız ekran görüntüsü + HTTP; ağır iş yok (RSS ~65 MB, boşta CPU ~0).
 Kurulum Farabi'den: `SSHPASS=<parola> client/kur_fenlab.sh` → `~/cekcoz-istemci` (wheelhouse ile çevrimdışı venv) + `~/.config/autostart/cekcoz.desktop`. Ayar `~/.config/cekcoz/ayar.json`.
 Durumlar: kırmızı hazır · sarı işleniyor · yeşil video hazır · turuncu hata (dokununca kırmızı). Uzun basma: konumu sıfırla / kapat.
+Adım adım oynatma (`client/adim.lua`, mpv): video her adım (MP4 bölümü) sonunda durur; alttaki bantta ◀ Önceki · ⟲ Tekrar · ▶ Devam · ✕ Kapat. Oynarken ekrana dokunmak da duraklatır. Sunucu videonun alt %20'sini bu bant için boş bırakır.
 
 ## Sorun giderme
 - `journalctl -u cekcoz-worker -f` — "vision model düştü" = o model 429/503 verdi, sıradakine geçildi.

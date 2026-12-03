@@ -8,7 +8,7 @@ S="sshpass -e ssh -o StrictHostKeyChecking=accept-new"
   --platform manylinux_2_34_x86_64 --platform manylinux_2_28_x86_64 --platform manylinux2014_x86_64 \
   -d wheelhouse -r requirements.txt
 $S $H 'mkdir -p ~/cekcoz-istemci ~/.config/autostart ~/.config/cekcoz ~/.cache/cekcoz'
-sshpass -e scp -r *.py requirements.txt wheelhouse $H:cekcoz-istemci/
+sshpass -e scp -r *.py adim.lua requirements.txt wheelhouse $H:cekcoz-istemci/
 $S $H 'cd ~/cekcoz-istemci && python3 -m venv .venv && .venv/bin/pip install -q --no-index --find-links wheelhouse -r requirements.txt'
 sshpass -e scp cekcoz.desktop $H:.config/autostart/cekcoz.desktop
 $S $H '~/cekcoz-istemci/.venv/bin/python -c "import PyQt6.QtWidgets, requests; print(\"import OK\")"'

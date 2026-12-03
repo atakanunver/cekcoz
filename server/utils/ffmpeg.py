@@ -42,6 +42,30 @@ def finalize_mp4(src: Path, dst: Path) -> Path:
     return dst
 
 
+def add_chapters(mp4: Path, chapters: list[dict]) -> None:
+    """chapters: [{"title", "start"(sn)}]. FFMETADATA1 ile yerinde ekler (-c copy, faststart). Son END = video süresi."""
+    mp4 = Path(mp4)
+    if not chapters:
+        return
+    total_ms = int(audio_duration(mp4) * 1000)
+    starts = [int(c["start"] * 1000) for c in chapters]
+    lines = [";FFMETADATA1"]
+    for i, c in enumerate(chapters):
+        end = starts[i + 1] if i + 1 < len(chapters) else total_ms
+        title = str(c["title"]).replace("\\", "\\\\").replace("=", "\\=").replace(";", "\\;").replace("#", "\\#").replace("\n", " ")
+        lines += ["[CHAPTER]", "TIMEBASE=1/1000", f"START={starts[i]}", f"END={max(end, starts[i] + 1)}", f"title={title}"]
+    meta = mp4.with_suffix(".ffmeta")
+    meta.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    tmp = mp4.with_suffix(".chap.mp4")
+    try:
+        run(["ffmpeg", "-y", "-v", "error", "-i", str(mp4), "-i", str(meta), "-map", "0", "-map_metadata", "1",
+             "-map_chapters", "1", "-c", "copy", "-movflags", "+faststart", str(tmp)])
+        tmp.replace(mp4)
+    finally:
+        meta.unlink(missing_ok=True)
+        tmp.unlink(missing_ok=True)
+
+
 def validate_mp4(path: Path) -> dict:
     """süre > 1 sn, h264 1920x1080 video + aac ses; değilse JobError."""
     path = Path(path)

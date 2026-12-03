@@ -43,9 +43,18 @@ def fake_tts(env, tmp_path, monkeypatch):
     return wav
 
 
+def _chapters(path) -> list[float]:
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_chapters", "-of", "json", str(path)],
+                       capture_output=True, text=True)
+    return [float(c["start_time"]) for c in json.loads(r.stdout)["chapters"]]
+
+
 def test_slayt_tarih(fake_tts, tmp_path):
     out = slide_engine.render_slides(load("tarih"), tmp_path / "w")
     assert validate_mp4(out)["duration"] > 4
+    ch = _chapters(out)
+    assert len(ch) == len(load("tarih").steps) + 1 and ch == sorted(ch) and ch[0] == 0
+    assert abs(ch[1] - (1.5 + 1.5)) < 0.05  # ses 1,5 sn + 1,5 sn bekleme
 
 
 @pytest.mark.slow
@@ -53,6 +62,8 @@ def test_manim_sablon_matematik(fake_tts, tmp_path):
     from server.engines import render
     out = render(load("matematik"), tmp_path / "w")
     assert validate_mp4(out)["duration"] > 5
+    ch = _chapters(out)
+    assert len(ch) == len(load("matematik").steps) + 1 and ch == sorted(ch)
 
 
 @pytest.mark.parametrize("src", [
@@ -184,7 +195,7 @@ def test_tts_onbellek_ve_kilit(env, monkeypatch):
     tts = get_tts()
     text = "Birinci cümle. İkinci cümle burada! Üçüncü?"
     p1 = tts.synthesize(text)
-    assert len(calls) == 3 and calls[0][1] == {"metin": "Birinci cümle."} and calls[0][2] == 30
+    assert len(calls) == 3 and calls[0][1] == {"metin": "Birinci cümle.", "hiz": 0.85} and calls[0][2] == 30
     assert calls[0][0].endswith("/tts")
     p2 = tts.synthesize(text)
     tts.synthesize("Birinci cümle.")
@@ -226,3 +237,20 @@ def test_butce_dusukse_codegen_atlanir(fake_tts, tmp_path, monkeypatch):
     monkeypatch.setattr(codegen, "_chat", lambda *a, **k: pytest.fail("codegen çağrılmamalıydı"))
     out = manim_engine.render_manim(load("matematik"), tmp_path / "w", budget=10)
     assert validate_mp4(out) and seen == [seen[0]] and seen[0] <= 10  # yalnız şablon denendi, sonra slayt
+
+
+def test_tts_onbellek_anahtari_hizi_icerir(env, monkeypatch):
+    from server.config import get_settings
+    from server.tts import ema, get_tts
+    calls = []
+
+    class R:
+        status_code = 200
+        content = tone_wav_bytes(0.3)
+
+    monkeypatch.setattr(ema.httpx, "post", lambda url, json, timeout: calls.append(json["hiz"]) or R())
+    get_tts().synthesize("Aynı metin.")
+    monkeypatch.setenv("TTS_SPEED", "1.0")
+    get_settings.cache_clear()
+    get_tts().synthesize("Aynı metin.")
+    assert calls == [0.85, 1.0]  # hız değişince eski sesler yeniden kullanılmaz
