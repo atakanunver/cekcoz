@@ -70,6 +70,30 @@ def test_slayt_soru_gorseli_sag_yarida(fake_tts, tmp_path):
     assert not any(kart.getpixel((x, 300))[0] > 240 and kart.getpixel((x, 300))[1] < 15 for x in range(960))  # sol yarıda yok
 
 
+def test_slayt_uzun_baslik_kucultulmez_soru_uzerine_tasar(fake_tts, tmp_path):
+    from PIL import Image, ImageDraw
+    w = tmp_path / "w"
+    w.mkdir()
+    Image.new("RGB", (700, 1000), "#FF0000").save(w / "soru.jpg")
+    sol = load("tarih")
+    sol.steps[0].title = "Kenar uzunlukları arasındaki ilişkiyi kurma"
+    sol.steps[1].title = "Kısa"
+    slide_engine.render_slides(sol, w)
+    d = ImageDraw.Draw(Image.new("RGB", (1, 1)))
+    f68 = slide_engine._font(True, 68)
+    sol_genislik = slide_engine.W // 2 - slide_engine.SORU_KENAR - (slide_engine.SORU_KENAR + 20)
+    assert d.textlength("1/%d  %s" % (len(sol.steps), sol.steps[0].title), font=f68) > sol_genislik  # sol yarıyı aşar
+    # taşan başlık kısa başlıkla aynı punto (68): iki kartta ilk karakterin ("1"/"2") yüksekliği eşit
+    def sari_yukseklik(i):
+        k = Image.open(w / "cards" / f"card_{i}.png").crop((0, 140, 95, 240))
+        ys = [y for y in range(k.height) for x in range(k.width) if k.getpixel((x, y)) == (255, 214, 10)]
+        return max(ys) - min(ys)
+    assert abs(sari_yukseklik(0) - sari_yukseklik(1)) <= 4
+    k0 = Image.open(w / "cards" / "card_0.png")
+    assert k0.getpixel((1300, 160))[0] < 80 and k0.getpixel((1300, 160))[1] < 80  # kırmızı resmin üstünde koyu kutu
+    assert k0.getpixel((1300, 400))[0] > 240  # kutunun dışında resim aynen
+
+
 def test_slayt_soru_gorseli_yoksa_eski_duzen(fake_tts, tmp_path):
     slide_engine.render_slides(load("tarih"), tmp_path / "w")
     from PIL import Image

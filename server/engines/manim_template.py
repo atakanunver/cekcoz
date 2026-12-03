@@ -21,6 +21,7 @@ MAX_W = 12.6
 FLOOR = -2.3  # alttaki 220 px (1.63 birim) istemci düğmelerine ayrılmış: içerik y < FLOOR'a inmez
 SORU_KENAR = 0.3  # soru görseli sağ yarıda; kenar boşluğu (birim)
 CX = 0.0  # içerik sütununun merkez x'i; soru görseli varsa sol yarının merkezine kayar, MAX_W daralır
+FULL_W = 12.6  # taşma sınırı: tam çerçeve genişliği (kenar boşluklarıyla); soru görseli varsa MAX_W'den geniş
 TOP = 0.5  # başlığın üst kenar boşluğu; soru görseli varsa "doğrulanmadı" notuna yer açmak için artar
 
 
@@ -28,7 +29,7 @@ def place_below(extra, ref):
     """Açıklamayı ref'in hemen altına koyar; FLOOR'u aşarsa küçültür."""
     avail = max(ref.get_bottom()[1] - 0.35 - FLOOR, 0.5)
     fit(extra, max_h=avail)
-    return extra.next_to(ref, DOWN, buff=0.35)
+    return extra.next_to(ref, DOWN, buff=0.35).set_x(CX)  # ref taşıp sola hizalandıysa açıklama yine sol sütunda kalır
 
 
 def fit(mob, max_w=None, max_h=None):
@@ -47,9 +48,24 @@ def wrapped(text, size, color=FG, width=46):
 
 def make_math(tex, size=72):
     try:
-        return fit(MathTex(tex, font_size=size, color=FG), max_h=2.6)
+        return fit(MathTex(tex, font_size=size, color=FG), max_w=FULL_W, max_h=2.6)
     except Exception:
         return fit(wrapped(tex, 44, width=40), max_h=2.6)
+
+
+def yerlestir(mob, y=None):
+    """Sütuna sığıyorsa sütun merkezinde; sığmıyorsa sola hizalı (sağa, soru görselinin üstüne taşar) ve
+    arkasına koyu yarı saydam kutu döner (yoksa None). y verilmişse dikey merkez."""
+    mob.set_z_index(10)
+    mob.move_to(RIGHT * CX)
+    if y is not None:
+        mob.set_y(y)
+    if mob.width <= MAX_W + 1e-3:
+        return None
+    mob.align_to(np.array([CX - MAX_W / 2, 0, 0]), LEFT)
+    bg = Rectangle(width=mob.width + 0.3, height=mob.height + 0.2, stroke_width=0, fill_color=BG, fill_opacity=0.85)
+    bg.move_to(mob).set_z_index(5)
+    return bg
 
 
 def to_expr(tex):
@@ -89,7 +105,7 @@ def items_of(step):
 
 def soru_ekle(scene):
     """workdir/soru.jpg varsa sağ yarıya (üstten FLOOR'a kadar) sığdırır; çözüm sol yarıya daralır."""
-    global MAX_W, CX, TOP
+    global MAX_W, CX, TOP, FULL_W
     path = Path(__file__).parent / "soru.jpg"
     if not path.is_file():
         return
@@ -104,6 +120,7 @@ def soru_ekle(scene):
         return
     scene.add(img, frame)
     MAX_W = half - 2 * SORU_KENAR
+    FULL_W = config.frame_width - 2 * SORU_KENAR
     CX = -half / 2
     TOP = 0.75
 
@@ -121,11 +138,14 @@ class CozumSahnesi(VoiceoverScene):
             notice = Text("Doğrulanmadı — öğretmen kontrolü önerilir", font=FONT, font_size=22, color="#FFA94D")
             notice.to_corner(UL, buff=0.3 if TOP > 0.5 else 0.12)
             self.add(notice)
-        title = prev = expl = None
+        title = prev = expl = title_bg = prev_bg = None
         chapters = []
         for i, st in enumerate(steps):
-            new_title = fit(Text(f"{i + 1}/{n}  {st['title']}", font=FONT, font_size=52, color=ACCENT), max_h=0.9)
-            new_title.move_to(RIGHT * CX).to_edge(UP, buff=TOP)
+            new_title = fit(Text(f"{i + 1}/{n}  {st['title']}", font=FONT, font_size=52, color=ACCENT),
+                            max_w=FULL_W, max_h=0.9)
+            new_title.to_edge(UP, buff=TOP)
+            new_title_bg = yerlestir(new_title, new_title.get_y())
+            main_bg = None
             vtype, math = st["visual_type"], st["math"]
             main = extra = graph = None
             if vtype in ("text", "list"):
@@ -143,8 +163,8 @@ class CozumSahnesi(VoiceoverScene):
                 f = to_expr(math) if vtype == "graph" and math else None
                 if math:
                     main = make_math(math, 64 if f is not None else 72)
-                    fit(main, max_h=1.1 if f is not None else 2.0)
-                    main.move_to(RIGHT * CX + UP * (1.95 if f is not None else 1.2))
+                    fit(main, max_w=FULL_W, max_h=1.1 if f is not None else 2.0)
+                    main_bg = yerlestir(main, 1.95 if f is not None else 1.2)
                     if f is not None:
                         graph = self.make_graph(f)
                     ref = VGroup(graph[0][0], graph[1]) if graph is not None else main
@@ -156,12 +176,13 @@ class CozumSahnesi(VoiceoverScene):
                 rt = min(tracker.duration * 0.6, 2.5)
                 transform = (vtype in ("transform", "factorization") and isinstance(prev, MathTex)
                              and isinstance(main, MathTex))
-                outs = [FadeOut(m) for m in (title, expl) if m is not None]
+                outs = [FadeOut(m) for m in (title, expl, title_bg, prev_bg) if m is not None]
                 if prev is not None and not transform:
                     outs.append(FadeOut(prev))
                 if outs:
                     self.play(*outs, run_time=0.4)
-                self.play(Write(new_title), run_time=min(rt, 1))
+                self.play(Write(new_title), *[FadeIn(b) for b in (new_title_bg, main_bg) if b is not None],
+                          run_time=min(rt, 1))
                 if transform:
                     self.play(TransformMatchingTex(prev, main), run_time=rt)
                 elif vtype == "list":
@@ -178,9 +199,9 @@ class CozumSahnesi(VoiceoverScene):
                 if extra is not None:
                     self.play(FadeIn(extra), run_time=0.5)
             self.wait(1.5)
-            title, expl = new_title, extra
+            title, expl, title_bg, prev_bg = new_title, extra, new_title_bg, main_bg
         chapters.append({"title": "Cevap", "start": round(self.renderer.time, 3)})
-        outs = [FadeOut(m) for m in (title, expl, prev) if m is not None]
+        outs = [FadeOut(m) for m in (title, expl, prev, title_bg, prev_bg) if m is not None]
         self.play(*outs, run_time=0.5)
         ans = fit(Text(data["final_answer"], font=FONT, font_size=64, color=ACCENT), max_w=MAX_W - 0.7, max_h=2.5)
         label = Text("Cevap", font=FONT, font_size=44, color=FG).next_to(ans, UP, buff=0.7)

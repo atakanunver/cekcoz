@@ -95,6 +95,22 @@ def draw_block(draw, y: int, text: str, color: str, bold: bool, size: int, min_s
     return y
 
 
+def draw_wide(img, d, y: int, text: str, color: str, size: int, min_size: int, left: int, col_right: int,
+              full_right: int) -> int:
+    """Soru görselli kartta tek satır başlık/denklem: sol sütuna sığmazsa soru görselinin üstüne taşar
+    (koyu yarı saydam kutu üstünde); ancak tam genişliğe de sığmazsa küçülür."""
+    text = " ".join(text.split())
+    while size > min_size and d.textlength(text, font=_font(True, size)) > full_right - left:
+        size -= 2
+    font = _font(True, size)
+    w = d.textlength(text, font=font)
+    if w > col_right - left:
+        box = (left - 12, y - 6, min(int(left + w) + 12, W), y + int(size * 1.3))
+        img.paste(BG, box, Image.new("L", (box[2] - box[0], box[3] - box[1]), 217))  # ~%85 opak
+    d.text((left, y), text, font=font, fill=color)
+    return y + int(size * 1.3)
+
+
 def make_card(path: Path, solution: Solution, idx: int | None, verified: bool, soru: Image.Image | None = None) -> None:
     """idx None -> son cevap kartı. soru: sağ yarıya konan soru görseli; çözüm sol yarıda."""
     img = Image.new("RGB", (W, H), BG)
@@ -112,11 +128,16 @@ def make_card(path: Path, solution: Solution, idx: int | None, verified: bool, s
                    right=right, left=left, single=soru is not None)
     else:
         st = solution.steps[idx]
-        y = draw_block(d, 150, f"{idx + 1}/{n}  {st.title}", ACCENT, True, 68, 40, 160, right=right, left=left)
+        full = W - SORU_KENAR
+        if soru is not None:
+            y = draw_wide(img, d, 150, f"{idx + 1}/{n}  {st.title}", ACCENT, 68, 40, left, right, full)
+        else:
+            y = draw_block(d, 150, f"{idx + 1}/{n}  {st.title}", ACCENT, True, 68, 40, 160, right=right, left=left)
         y += 30
-        if st.math:
-            y = draw_block(d, y, plain_math(st.math), FG, True, 80, 36, 280, right=right, left=left,
-                           single=soru is not None) + 30
+        if st.math and soru is not None:
+            y = draw_wide(img, d, y, plain_math(st.math), FG, 80, 36, left, right, full) + 30
+        elif st.math:
+            y = draw_block(d, y, plain_math(st.math), FG, True, 80, 36, 280, right=right, left=left) + 30
         draw_block(d, y, st.explanation, FG, False, 50, 28, SAFE_H - y - 20, right=right, left=left)
     if not verified:  # sol üstte, ayraç çizgisinin altında
         d.text((left, 108), "Doğrulanmadı — öğretmen kontrolü önerilir", font=_font(False, 26), fill=WARN)
