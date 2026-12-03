@@ -12,4 +12,5 @@ sshpass -e scp -r *.py adim.lua requirements.txt wheelhouse $H:cekcoz-istemci/
 $S $H 'cd ~/cekcoz-istemci && python3 -m venv .venv && .venv/bin/pip install -q --no-index --find-links wheelhouse -r requirements.txt'
 sshpass -e scp cekcoz.desktop $H:.config/autostart/cekcoz.desktop
 $S $H '~/cekcoz-istemci/.venv/bin/python -c "import PyQt6.QtWidgets, requests; print(\"import OK\")"'
-$S $H 'pgrep -f "[c]ekcoz-istemci/tahta_buton" >/dev/null || (DISPLAY=:0 XAUTHORITY=$HOME/.Xauthority setsid nohup ~/cekcoz-istemci/.venv/bin/python ~/cekcoz-istemci/tahta_buton.py >/dev/null 2>&1 &)'
+$S $H 'pgrep -f "[c]ekcoz-istemci/tahta_buton" >/dev/null || (DISPLAY=:0 XAUTHORITY=$HOME/.Xauthority setsid nohup ~/cekcoz-istemci/.venv/bin/python ~/cekcoz-istemci/tahta_buton.py >/dev/null 2>&1 </dev/null & disown)'
+sleep 4; $S $H 'pgrep -f "[c]ekcoz-istemci/tahta_buton" >/dev/null && echo "istemci çalışıyor" || echo "UYARI: istemci başlamadı"'
