@@ -1,0 +1,25 @@
+# DECISIONS
+
+## 2026-12-03 - Mimari: API + kalıcı SQLite kuyruk + ayrı worker
+Ne yapıldı: FastAPI yalnız iş kabul eder; video üretimi `cekcoz-worker` sürecinde, SQLite WAL kuyruğu (`BEGIN IMMEDIATE` + lease) ile.
+Neden: Tahta beklemesin, API/worker bağımsız yeniden başlatılabilsin, iş kaybolmasın. Docker/mikroservis gereksiz.
+
+## 2026-12-03 - Vision: CLIProxy, yedekli model listesi
+Ne yapıldı: Görsel okuma CLIProxy (:8317) üzerinden `VISION_MODELS` sırasıyla; 403/404/429/5xx → sıradaki model.
+Neden: Yüklü Ollama modeli (`farabi:latest`, qwen3moe) görsel okuyamıyor; vision'lı qwen3.8'i yüklemek canlı modeli GPU'dan atar. Antigravity aynı gün 403 TOS verdi → tek sağlayıcıya bağlı kalınmaz.
+
+## 2026-12-03 - Manim: şablon önce, LLM yedek, en sonda slayt
+Ne yapıldı: Çözüm JSON'u güvenilir Manim şablonuyla çizilir (veri çalışma anında okunur, koda gömülmez). Şablon düşerse Ollama kodu + AST beyaz liste + ≤2 onarım, o da düşerse slayt videosu. Tümüne tek süre bütçesi (JOB_TIMEOUT-60).
+Neden: LLM'in yazdığı Manim kodu kırılgan (canlı denemede yerel model 2 onarımda düzelmedi) ve güvenilmeyen kod; öğretmen her durumda video almalı.
+
+## 2026-12-03 - TTS sesi render öncesi güvenilir süreçte üretilir
+Ne yapıldı: EMA TTS çağrıları worker'da, seri (flock), önbellekli; render alt süreci sesleri hash ile diskteki dosyadan alır (`PrecomputedService`).
+Neden: EMA zil/acil anons ile paylaşımlı ve bellek sınırlı; render alt süreci API anahtarı ve TTS'e erişim olmadan çalışsın.
+
+## 2026-12-03 - SymPy süre sınırı SIGALRM ile
+Ne yapıldı: multiprocessing yerine `signal.setitimer`.
+Neden: Worker işleri daemon süreçte çalıştırıyor; daemon süreç çocuk açamaz ("daemonic processes are not allowed to have children") → doğrulama sessizce hep başarısızdı.
+
+## 2026-12-03 - Dağıtım /opt + ayrı kullanıcı
+Ne yapıldı: Kod `/opt/cekcoz`, veri `/var/lib/cekcoz`, `User=cekcoz`, Python 3.12 `/opt/cekcoz/python`'a kopyalandı.
+Neden: `/home/ata` 750; servis kullanıcısı oraya erişemez ve erişmemeli. Sistem Python'u 3.14 (manim tekerlekleri için 3.12 gerekli).

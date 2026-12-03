@@ -1,0 +1,10 @@
+fastapi>=0.110
+uvicorn[standard]>=0.29
+pydantic>=2.6
+python-multipart>=0.0.9
+httpx>=0.27
+pillow>=10.3
+sympy>=1.12
+manim>=0.18
+manim-voiceover>=0.3.7
+pytest>=8.0

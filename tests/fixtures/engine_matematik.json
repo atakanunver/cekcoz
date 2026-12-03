@@ -1,0 +1,50 @@
+{
+ "subject": "Matematik",
+ "topic": "İkinci dereceden denklem",
+ "question": "x^2 - 5x + 6 = 0 denklemini çözünüz.",
+ "readable": true,
+ "confidence": 0.97,
+ "steps": [
+  {
+   "title": "Denklem",
+   "explanation": "İkinci dereceden denklemi yazıyoruz.",
+   "visual_type": "equation",
+   "math": "x^2 - 5x + 6 = 0",
+   "narration": "Çözmemiz gereken denklem, x kare eksi beş x artı altı eşittir sıfır."
+  },
+  {
+   "title": "Çarpanlara ayır",
+   "explanation": "Çarpımları 6, toplamları -5 olan iki sayı: -2 ve -3.",
+   "visual_type": "factorization",
+   "math": "(x-2)(x-3) = 0",
+   "narration": "Çarpımı altı, toplamı eksi beş olan iki sayı eksi iki ve eksi üçtür. Denklemi çarpanlarına ayırırız."
+  },
+  {
+   "title": "Kökleri bul",
+   "explanation": "Çarpım sıfırsa çarpanlardan biri sıfırdır.",
+   "visual_type": "transform",
+   "math": "x = 2 \\quad \\text{veya} \\quad x = 3",
+   "narration": "Çarpım sıfır olduğuna göre çarpanlardan biri sıfırdır. Buradan x eşittir iki ya da x eşittir üç bulunur."
+  },
+  {
+   "title": "Grafik ile kontrol",
+   "explanation": "Parabol x eksenini 2 ve 3 noktalarında keser.",
+   "visual_type": "graph",
+   "math": "y = x^2 - 5x + 6",
+   "narration": "Grafikte parabol, x eksenini iki ve üç noktalarında keser. Kökler doğrulanmış olur."
+  }
+ ],
+ "final_answer": "x = 2 veya x = 3",
+ "sympy_check": {
+  "expr": "x**2-5*x+6",
+  "variable": "x",
+  "expected": [
+   "2",
+   "3"
+  ]
+ },
+ "verification": {
+  "verified": true,
+  "method": "sympy"
+ }
+}

@@ -1,0 +1,50 @@
+{
+  "subject": "Matematik",
+  "topic": "İkinci Dereceden Denklemler",
+  "question": "x² - 5x + 6 = 0 denkleminin köklerini bulunuz.",
+  "readable": true,
+  "confidence": 1.0,
+  "steps": [
+    {
+      "title": "Denklemi Yazma",
+      "explanation": "Verilen ikinci dereceden denklemi inceleyelim.",
+      "visual_type": "equation",
+      "math": "x^2 - 5x + 6 = 0",
+      "narration": "Elimizde x kare eksi beş x artı altı eşittir sıfır denklemi var."
+    },
+    {
+      "title": "Çarpanları Belirleme",
+      "explanation": "Çarpımları +6, toplamları -5 olan iki sayı bulalım: -2 ve -3.",
+      "visual_type": "factorization",
+      "math": "(x - 2)(x - 3) = 0",
+      "narration": "Çarpımları artı altı, toplamları eksi beş olan sayılar eksi iki ve eksi üçtür; bu yüzden ifadeyi x eksi iki çarpı x eksi üç eşittir sıfır şeklinde yazarız."
+    },
+    {
+      "title": "Çarpanları Sıfıra Eşitleme",
+      "explanation": "Çarpımın sıfır olması için çarpanlardan en az biri sıfır olmalıdır.",
+      "visual_type": "transform",
+      "math": "x - 2 = 0 \\quad \\lor \\quad x - 3 = 0",
+      "narration": "Çarpım sıfır olduğu için x eksi iki eşittir sıfır veya x eksi üç eşittir sıfır olmalıdır."
+    },
+    {
+      "title": "Kökleri Bulma",
+      "explanation": "Her iki denklemden x değerlerini yalnız bırakarak kökleri buluruz.",
+      "visual_type": "equation",
+      "math": "x_1 = 2, \\quad x_2 = 3",
+      "narration": "Buradan birinci kökümüz x bir eşittir iki, ikinci kökümüz ise x iki eşittir üç olarak bulunur."
+    }
+  ],
+  "final_answer": "x₁ = 2, x₂ = 3",
+  "sympy_check": {
+    "expr": "x**2-5*x+6",
+    "variable": "x",
+    "expected": [
+      "2",
+      "3"
+    ]
+  },
+  "verification": {
+    "verified": true,
+    "method": "sympy"
+  }
+}

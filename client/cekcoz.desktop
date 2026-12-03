@@ -1,0 +1,5 @@
+[Desktop Entry]
+Type=Application
+Name=Cekcoz
+Exec=sh -c '$HOME/cekcoz-istemci/.venv/bin/python $HOME/cekcoz-istemci/tahta_buton.py'
+X-GNOME-Autostart-enabled=true

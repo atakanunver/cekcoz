@@ -1,0 +1,36 @@
+{
+ "subject": "Tarih",
+ "topic": "Malazgirt Meydan Muharebesi",
+ "question": "Malazgirt Savaşı'nın sonuçları nelerdir?",
+ "readable": true,
+ "confidence": 0.95,
+ "steps": [
+  {
+   "title": "Savaşın arka planı",
+   "explanation": "1071 yılında Sultan Alparslan, Bizans İmparatoru Romanos Diogenes'in ordusuyla Malazgirt'te karşılaştı.",
+   "visual_type": "text",
+   "math": null,
+   "narration": "Bin yetmiş bir yılında Sultan Alparslan, Bizans İmparatoru Romanos Diogenes'in ordusuyla Malazgirt'te karşılaştı."
+  },
+  {
+   "title": "Savaşın sonuçları",
+   "explanation": "Anadolu'nun kapıları Türklere açıldı.\nBizans ordusu ağır bir yenilgi aldı.\nAnadolu'ya Türk göçleri hızlandı.\nAnadolu Selçuklu Devleti'nin temeli atıldı.",
+   "visual_type": "list",
+   "math": null,
+   "narration": "Savaşı Türkler kazandı. Anadolu'nun kapıları Türklere açıldı, Türk göçleri hızlandı ve Anadolu Selçuklu Devleti'nin temeli atıldı."
+  },
+  {
+   "title": "Önemi",
+   "explanation": "Malazgirt, Türklerin Anadolu'yu yurt edinme sürecinin başlangıcıdır.",
+   "visual_type": "text",
+   "math": null,
+   "narration": "Malazgirt, Türklerin Anadolu'yu yurt edinme sürecinin başlangıcı kabul edilir."
+  }
+ ],
+ "final_answer": "Malazgirt Zaferi ile Anadolu'nun kapıları Türklere açıldı.",
+ "sympy_check": null,
+ "verification": {
+  "verified": false,
+  "method": "yok"
+ }
+}

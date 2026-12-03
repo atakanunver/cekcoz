@@ -1,0 +1,206 @@
+"""Motor testleri: ağsız (TTS ve Ollama mock). Yavaş olanlar: -m "not slow" ile atlanabilir."""
+import io
+import json
+import math
+import struct
+import subprocess
+import time
+import wave
+from pathlib import Path
+
+import pytest
+
+from server.engines import codegen, manim_engine, sandbox, slide_engine
+from server.engines.sandbox import SandboxResult
+from server.schemas import Solution
+from server.utils.ffmpeg import validate_mp4
+from server.worker.processor import JobError
+
+FIX = Path(__file__).parent / "fixtures"
+
+
+def load(name: str) -> Solution:
+    return Solution(**json.loads((FIX / f"engine_{name}.json").read_text(encoding="utf-8")))
+
+
+def tone_wav_bytes(sec: float = 1.5) -> bytes:
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(48000)
+        n = int(48000 * sec)
+        w.writeframes(b"".join(struct.pack("<h", int(3000 * math.sin(i / 20))) for i in range(n)))
+    return buf.getvalue()
+
+
+@pytest.fixture
+def fake_tts(env, tmp_path, monkeypatch):
+    wav = tmp_path / "ton.wav"
+    wav.write_bytes(tone_wav_bytes())
+    monkeypatch.setattr(manim_engine, "synthesize", lambda text: wav)
+    monkeypatch.setattr(slide_engine, "synthesize", lambda text: wav)
+    return wav
+
+
+def test_slayt_tarih(fake_tts, tmp_path):
+    out = slide_engine.render_slides(load("tarih"), tmp_path / "w")
+    assert validate_mp4(out)["duration"] > 4
+
+
+@pytest.mark.slow
+def test_manim_sablon_matematik(fake_tts, tmp_path):
+    from server.engines import render
+    out = render(load("matematik"), tmp_path / "w")
+    assert validate_mp4(out)["duration"] > 5
+
+
+@pytest.mark.parametrize("src", [
+    "import os\nclass CozumSahnesi: pass",
+    "open('x')\nclass CozumSahnesi: pass",
+    "__import__('os')\nclass CozumSahnesi: pass",
+    "x = ().__class__\nclass CozumSahnesi: pass",
+    "from subprocess import run\nclass CozumSahnesi: pass",
+    "getattr(1, 'a')\nclass CozumSahnesi: pass",
+])
+def test_check_code_reddeder(src):
+    assert codegen.check_code(src)
+
+
+GOOD = """from manim import *
+from manim_voiceover import VoiceoverScene
+from voice_service import PrecomputedService
+import math
+
+
+class CozumSahnesi(VoiceoverScene):
+    def __init__(self, *a, **k):
+        super().__init__(*a, **k)
+
+    def construct(self):
+        self.set_speech_service(PrecomputedService(voice_dir='voice'))
+        with self.voiceover(text=%(t)r) as tracker:
+            self.play(Write(Text(%(t)r, font='DejaVu Sans', font_size=30)), run_time=1)
+"""
+
+
+def test_check_code_kabul():
+    assert codegen.check_code(GOOD % {"t": "Merhaba."}) == []
+
+
+def test_sandbox_timeout(tmp_path):
+    scene = tmp_path / "loop.py"
+    scene.write_text("from manim import *\nclass S(Scene):\n    def construct(self):\n        while True:\n            pass\n")
+    res = sandbox.run_manim(scene, "S", tmp_path, timeout=15)
+    assert res.timed_out and not res.ok
+    assert subprocess.run(["pgrep", "-f", str(tmp_path)], capture_output=True).returncode == 1
+
+
+def _fail(*a, **k):
+    return SandboxResult(False, None, "", "NameError: boom")
+
+
+def test_codegen_en_fazla_iki_onarim(env, tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(codegen, "_chat", lambda m, t=0: calls.append(m) or "```python\n" + GOOD % {"t": "x"} + "```")
+    monkeypatch.setattr(sandbox, "run_manim", _fail)
+    assert codegen.build_with_llm({"steps": []}, tmp_path, deadline=time.monotonic() + 600) is None
+    assert len(calls) == 3  # ilk üretim + 2 onarım
+    assert "NameError: boom" in calls[1][0]["content"] and "0.22.1" in calls[1][0]["content"]
+
+
+def test_codegen_ollama_istegi_yalniz_izinli_secenekler(env, monkeypatch):
+    sent = {}
+
+    class R:
+        def raise_for_status(self): pass
+        def json(self): return {"message": {"content": "x"}}
+
+    monkeypatch.setattr(codegen.httpx, "post", lambda url, **kw: sent.update(kw["json"], url=url) or R())
+    codegen._chat([{"role": "user", "content": "a"}])
+    assert sent["model"] == "farabi:latest" and sent["stream"] is False
+    assert set(sent["options"]) <= {"temperature", "num_predict"}
+    assert "keep_alive" not in sent
+
+
+@pytest.mark.slow
+def test_sablon_bozuk_codegen_onarir(fake_tts, tmp_path, monkeypatch):
+    sol = load("matematik")
+    real = sandbox.run_manim
+    n = {"run": 0}
+
+    def run(scene, name, workdir, timeout):
+        n["run"] += 1
+        return _fail() if n["run"] == 1 else real(scene, name, workdir, timeout)  # 1. çağrı = şablon
+
+    text = sol.steps[0].narration
+    answers = iter(["```python\n" + GOOD % {"t": text} + "\nundefined_name\n```", "```python\n" + GOOD % {"t": text} + "```"])
+    # 1. yanıt: construct içinde değil, modül sonunda NameError -> render başarısız; 2. yanıt düzgün
+    monkeypatch.setattr(sandbox, "run_manim", run)
+    monkeypatch.setattr(codegen, "_chat", lambda m, t=0: next(answers))
+    out = manim_engine.render_manim(sol, tmp_path / "w")
+    assert validate_mp4(out)["duration"] > 1
+    assert n["run"] == 3  # şablon + bozuk kod + onarılmış kod
+
+
+def test_hepsi_basarisiz_slayta_duser(fake_tts, tmp_path, monkeypatch):
+    monkeypatch.setattr(sandbox, "run_manim", _fail)
+    monkeypatch.setattr(codegen, "_chat", lambda m, t=0: (_ for _ in ()).throw(RuntimeError("ollama yok")))
+    out = manim_engine.render_manim(load("matematik"), tmp_path / "w")
+    assert validate_mp4(out)
+
+
+def test_tts_onbellek_ve_kilit(env, monkeypatch):
+    from server.tts import ema, get_tts
+    calls = []
+
+    class R:
+        status_code = 200
+        content = tone_wav_bytes(0.5)
+
+    monkeypatch.setattr(ema.httpx, "post", lambda url, json, timeout: calls.append((url, json, timeout)) or R())
+    tts = get_tts()
+    text = "Birinci cümle. İkinci cümle burada! Üçüncü?"
+    p1 = tts.synthesize(text)
+    assert len(calls) == 3 and calls[0][1] == {"metin": "Birinci cümle."} and calls[0][2] == 30
+    assert calls[0][0].endswith("/tts")
+    p2 = tts.synthesize(text)
+    tts.synthesize("Birinci cümle.")
+    assert len(calls) == 3 and p1 == p2  # tekrar istenmedi
+    assert (tts.cache.parent / "tts.lock").exists()
+    with wave.open(str(p1)) as w:
+        assert abs(w.getnframes() / w.getframerate() - (3 * 0.5 + 2 * 0.25)) < 0.01
+
+
+def test_tts_hata_ve_bilinmeyen_motor(env, monkeypatch):
+    from server.tts import ema, get_tts
+    monkeypatch.setattr(ema.time, "sleep", lambda s: None)
+    n = []
+
+    class R:
+        status_code = 500
+        content = b"hata"
+
+    monkeypatch.setattr(ema.httpx, "post", lambda *a, **k: n.append(1) or R())
+    with pytest.raises(JobError) as e:
+        get_tts().synthesize("Merhaba dünya.")
+    assert e.value.message.startswith("Seslendirme") and len(n) == 2  # 1 deneme + 1 yeniden
+    monkeypatch.setenv("TTS_ENGINE", "yok")
+    from server.config import get_settings
+    get_settings.cache_clear()
+    with pytest.raises(ValueError):
+        get_tts()
+
+
+def test_split_text_uzun_cumle():
+    from server.tts.ema import split_text
+    parts = split_text("kelime " * 100 + "bitti.")
+    assert all(len(p) <= 200 for p in parts) and len(parts) >= 3
+
+
+def test_butce_dusukse_codegen_atlanir(fake_tts, tmp_path, monkeypatch):
+    seen = []
+    monkeypatch.setattr(sandbox, "run_manim", lambda *a, **k: seen.append(a[3]) or _fail())
+    monkeypatch.setattr(codegen, "_chat", lambda *a, **k: pytest.fail("codegen çağrılmamalıydı"))
+    out = manim_engine.render_manim(load("matematik"), tmp_path / "w", budget=10)
+    assert validate_mp4(out) and seen == [seen[0]] and seen[0] <= 10  # yalnız şablon denendi, sonra slayt

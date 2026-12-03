@@ -1,0 +1,43 @@
+{
+  "subject": "Tarih",
+  "topic": "Malazgirt Savaşı ve Anadolu'nun Türkleşmesi",
+  "question": "Malazgirt Savaşı'nın Türk tarihi açısından önemi nedir?",
+  "readable": true,
+  "confidence": 0.99,
+  "steps": [
+    {
+      "title": "Savaşın Genel Çerçevesi",
+      "explanation": "1071 yılında Büyük Selçuklu Sultanı Alparslan ile Bizans İmparatoru Romen Diyojen arasında yapılan savaşı Türkler kazanmıştır.",
+      "visual_type": "text",
+      "math": null,
+      "narration": "Bin yetmiş bir yılında Sultan Alparslan önderliğindeki Büyük Selçuklu ordusu, Bizans'a karşı büyük bir zafer kazandı."
+    },
+    {
+      "title": "Anadolu'nun Kapılarının Açılması",
+      "explanation": "Zafer sonrasında Anadolu'nun kapıları Türklere tamamen açılmış ve Anadolu'ya yoğun Türkmen göçleri başlamıştır.",
+      "visual_type": "text",
+      "math": null,
+      "narration": "Bu zaferle birlikte Anadolu'nun kapıları Türklere açıldı ve bölge hızla Türk yurdu haline gelmeye başladı."
+    },
+    {
+      "title": "İlk Türk Beyliklerinin Kurulması",
+      "explanation": "Alparslan'ın komutanlarına fethedilen yerleri yönetme hakkı vermesiyle Anadolu'da İlk Türk Beylikleri (Saltuklular, Mengücekliler, Danişmentliler vb.) kurulmuştur.",
+      "visual_type": "list",
+      "math": null,
+      "narration": "Sultan Alparslan'ın uyguladığı kılıç hakkı politikasıyla Anadolu'da ilk Türk beylikleri kurularak bölgenin Türkleşmesi ve İslamlaşması hızlandı."
+    },
+    {
+      "title": "Türkiye Tarihinin Başlaması",
+      "explanation": "Bizans'ın Anadolu'daki direncinin kırılmasıyla Türkiye tarihi resmen başlamış, Bizans Avrupa'dan yardım isteyerek Haçlı Seferleri'ne zemin hazırlamıştır.",
+      "visual_type": "text",
+      "math": null,
+      "narration": "Sonuç olarak Anadolu'da Türkiye tarihi başlamış ve Bizans'ın yardım çağrısı Haçlı Seferleri'nin başlamasına neden olmuştur."
+    }
+  ],
+  "final_answer": "1071 Malazgirt Savaşı ile Anadolu'nun kapıları Türklere açılmış, ilk Türk beylikleri kurulmuş ve Anadolu'da Türkiye tarihi başlamıştır.",
+  "sympy_check": null,
+  "verification": {
+    "verified": false,
+    "method": "llm"
+  }
+}

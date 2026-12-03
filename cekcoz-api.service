@@ -1,0 +1,18 @@
+[Unit]
+Description=cekcoz api
+After=network.target
+
+[Service]
+User=cekcoz
+WorkingDirectory=/opt/cekcoz
+EnvironmentFile=/opt/cekcoz/.env
+ExecStart=/opt/cekcoz/.venv/bin/uvicorn server.main:app --host 0.0.0.0 --port 8140
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/cekcoz
+ProtectHome=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,142 @@
+import json
+from pathlib import Path
+
+import httpx
+import pytest
+
+from server.ai import validator, vision
+from server.schemas import Solution, SympyCheck
+from server.worker.processor import JobError
+
+IMG = Path(__file__).parent / "fixtures" / "denklem.png"
+
+SOL = {
+    "subject": "Matematik", "topic": "İkinci derece denklem", "question": "x^2-5x+6=0",
+    "readable": True, "confidence": 0.9,
+    "steps": [{"title": "a", "explanation": "b", "visual_type": "equation", "math": "x^2", "narration": "x kare"}],
+    "final_answer": "2 ve 3",
+    "sympy_check": {"expr": "x**2-5*x+6", "variable": "x", "expected": ["2", "3"]},
+}
+
+
+def reply(content):
+    return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
+
+
+@pytest.fixture(autouse=True)
+def models(monkeypatch):
+    monkeypatch.setenv("VISION_MODELS", "m1,m2")
+    from server.config import get_settings
+    get_settings.cache_clear()
+    yield
+    get_settings.cache_clear()
+
+
+def run(handler):
+    with httpx.Client(transport=httpx.MockTransport(handler)) as c:
+        return vision.solve_image(IMG, client=c)
+
+
+def test_valid_json():
+    sol, model = run(lambda r: reply(json.dumps(SOL)))
+    assert isinstance(sol, Solution) and model == "m1"
+
+
+def test_fenced_json():
+    sol, _ = run(lambda r: reply("```json\n" + json.dumps(SOL) + "\n```"))
+    assert sol.final_answer == "2 ve 3"
+
+
+def test_bad_json_retry():
+    calls = []
+
+    def h(r):
+        calls.append(1)
+        return reply("{bozuk" if len(calls) == 1 else json.dumps(SOL))
+    sol, model = run(h)
+    assert len(calls) == 2 and model == "m1" and sol.subject == "Matematik"
+
+
+def test_first_model_429():
+    def h(r):
+        model = json.loads(r.content)["model"]
+        return httpx.Response(429) if model == "m1" else reply(json.dumps(SOL))
+    _, model = run(h)
+    assert model == "m2"
+
+
+def test_all_fail():
+    with pytest.raises(JobError) as e:
+        run(lambda r: httpx.Response(503))
+    assert "meşgul" in e.value.message
+
+
+def test_response_format_fallback():
+    def h(r):
+        if "response_format" in json.loads(r.content):
+            return httpx.Response(400)
+        return reply(json.dumps(SOL))
+    assert run(h)[1] == "m1"
+
+
+def test_readable_false():
+    d = {**SOL, "readable": False, "confidence": 0.1, "sympy_check": None}
+    sol, _ = run(lambda r: reply(json.dumps(d)))
+    assert sol.readable is False
+
+
+def _sol(expected, expr="x**2-5*x+6"):
+    return Solution.model_validate({**SOL, "sympy_check": {"expr": expr, "expected": expected}})
+
+
+def test_sympy_ok():
+    v = validator.verify(_sol(["2", "3"])).verification
+    assert v.verified and v.method == "sympy"
+
+
+def test_sympy_mismatch():
+    s = validator.verify(_sol(["2", "4"]))
+    assert not s.verification.verified and s.verification.method == "sympy-uyusmazlik"
+    assert s.final_answer == "2 ve 3"
+
+
+def test_sympy_malicious():
+    v = validator.verify(_sol(["1"], "__import__('os').system('id')")).verification
+    assert not v.verified and v.method == "sympy-hata"
+
+
+def test_no_check():
+    s = Solution.model_validate({**SOL, "sympy_check": None})
+    assert validator.verify(s).verification.method == "llm"
+
+
+def test_complex_roots():
+    v = validator.verify(_sol(["I", "-I"], "x**2+1")).verification
+    assert v.verified
+
+
+def _in_daemon(q, payload, timeout):
+    q.put(validator.verify(Solution.model_validate(payload), timeout).verification.model_dump())
+
+
+def _daemon_verify(check, timeout=10):
+    import multiprocessing as mp
+    ctx = mp.get_context("spawn")
+    q = ctx.Queue()
+    p = ctx.Process(target=_in_daemon, args=(q, {**SOL, "sympy_check": check}, timeout), daemon=True)
+    p.start()
+    res = q.get(timeout=60)
+    p.join()
+    return res
+
+
+def test_verify_in_daemon_process():
+    res = _daemon_verify({"expr": "x**2-5*x+6", "expected": ["2", "3"]})
+    assert res == {"verified": True, "method": "sympy"}
+
+
+def test_sympy_timeout():
+    import time
+    t = time.time()
+    v = validator.verify(_sol(["1"], "x**9 - sin(x)*exp(x) - x*tan(x)**3 - 1"), timeout=1).verification
+    assert v.method == "sympy-hata" and time.time() - t < 5

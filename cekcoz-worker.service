@@ -1,0 +1,20 @@
+[Unit]
+Description=cekcoz worker
+After=network.target
+
+[Service]
+User=cekcoz
+WorkingDirectory=/opt/cekcoz
+EnvironmentFile=/opt/cekcoz/.env
+ExecStart=/opt/cekcoz/.venv/bin/python -m server.worker.main
+Restart=on-failure
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/cekcoz
+ProtectHome=yes
+MemoryMax=6G
+CPUQuota=800%
+
+[Install]
+WantedBy=multi-user.target
