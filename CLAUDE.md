@@ -1,0 +1,46 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+cekcoz: akıllı tahtada öğretmenin seçtiği sorudan Türkçe seslendirilmiş, adım adım çözüm videosu (MP4) üreten sistem. Repo HERKESE AÇIK (GitHub `atakanunver/cekcoz`, AGPL-3.0) — okul-özel adres/parola/anahtar koda veya `.env.example`'a yazılmaz; okul değerleri yalnız `/opt/cekcoz/.env`'de.
+
+## Komutlar
+
+```bash
+.venv/bin/pytest -q                                   # tüm testler (ağsız, ~1 dk; CEKCOZ_FAKE=1 conftest'te)
+.venv/bin/pytest -q tests/test_engines.py -k slayt    # tek dosya / tek test
+CEKCOZ_FAKE=1 .venv/bin/uvicorn server.main:app --port 8140   # yerel API (sahte analiz/render)
+CEKCOZ_FAKE=1 .venv/bin/python -m server.worker.main          # yerel worker
+```
+
+Dağıtım (canlı: Farabi, `/opt/cekcoz`, servisler `User=cekcoz`):
+```bash
+sudo rsync -a server/ /opt/cekcoz/server/ && sudo chown -R root:cekcoz /opt/cekcoz/server
+sudo systemctl restart cekcoz-api cekcoz-worker
+curl -s localhost:8140/api/saglik          # llm ve tts true olmalı
+```
+Tahta istemcisi: `SSHPASS=... client/kur_tahta.sh <tahta>.local <sunucu_url>` (her tahtada `~/cekcoz-istemci`). Tahtalarda Python 3.11, sunucuda 3.12 (manim tekerlekleri); istemci kodu 3.11 uyumlu kalmalı.
+
+## Mimari
+
+Akış: tahta (`client/tahta_buton.py`, PyQt6) → `POST /api/coz` → `server/api` (FastAPI :8140) işi SQLite WAL kuyruğuna yazar → `server/worker/main.py` (ayrı systemd servisi) `claim_job` ile alır, **her iş için `spawn` ile ayrı süreç** açar (`MAX_WORKERS`, canlıda 2; `JOB_TIMEOUT`'ta öldürür) → `processor.process` aşamaları çalıştırır → MP4 `OUTPUT_DIR/<id>.mp4` → istemci `GET /api/durum` ile 2 sn'de bir yoklar, `GET /api/video` ile indirip `mpv` + `client/adim.lua` ile oynatır.
+
+Aşamalar (`server/worker/processor.py`):
+1. **vision** — `server/ai/vision.py`: OpenAI uyumlu uç nokta (CLIProxy :8317), `VISION_MODELS` sırasıyla dener (403/404/429/5xx → sıradaki). Çıktı `server/schemas.py` `Solution` JSON'u. `readable=False` veya `confidence<0.6` → iş `failed`, çözüm uydurulmaz.
+2. **dogrulama** — `server/ai/validator.py`: `sympy_check` varsa SymPy ile bağımsız doğrulama; süre sınırı `SIGALRM` ile (iş süreci daemon, çocuk süreç açamaz).
+3. **tts** — `server/tts/ema.py`: EMA uyumlu TTS (`TTS_URL`), çağrılar `flock` ile seri, sha1 önbellekli. Ses render'dan ÖNCE güvenilir süreçte üretilir.
+4. **render** — `server/engines/__init__.py`: Matematik/Fizik/Kimya → `manim_engine` (önce `manim_template.py` şablonu, `solution.json`'u çalışma anında okur; düşerse `codegen.py` LLM kodu + AST beyaz liste + ≤`MAX_RENDER_RETRIES` onarım; o da düşerse slayt), diğer dersler → `slide_engine` (Pillow + ffmpeg). Manim, `sandbox.py` ile temiz ortamlı (API anahtarı yok, rlimit) alt süreçte koşar; sesleri `voice_service.py` (`PrecomputedService`) diskten hash ile alır.
+5. **mux** — `server/utils/ffmpeg.py`: adımlar MP4 CHAPTER olur; `adim.lua` bölümlere göre Önceki/Tekrar/Dur çalışır.
+
+Ölçüm: `server/utils/zaman.py` `RAPOR` (iş başına ayrı süreç olduğu için modül düzeyi global). Her iş `job <id8> aşama=<vision|dogrulama|tts|render|mux|toplam> süre=..` satırı basar; hata `job <id8> HATA aşama=..`. Süreler meta_json `sureler`'de. Canlı log: `/var/lib/cekcoz/logs/worker.log` (root ile okunur).
+
+Saklama (`server/utils/files.py` `cleanup_old`, worker'da saatte bir): 👍 süresiz, 👎 24 saat, işaretsiz `RETENTION_DAYS`.
+
+## Kurallar ve tuzaklar
+
+- Ollama kullanılmaz (kalıcı karar); LLM yalnız CLIProxy üzerinden.
+- `config.py` `get_settings()` `lru_cache`'li; testler env değiştirince `cache_clear()` gerekir (conftest yapıyor). Testler gerçek `.env`'i okumasın diye `CEKCOZ_ENV_FILE` sahte yola ayarlanır.
+- Manim videosu 1280x720, slayt 1920x1080; `validate_mp4` yalnız bu ikisini kabul eder.
+- Uzak komutta `pgrep -f tahta_buton.py` ssh kabuğunu da bulur; kurulum betiği adı değişkenle kurar (`B=tahta; ${B}_buton.py`).
+- Mimari kararlar ve gerekçeleri `DECISIONS.md`'de; yeni kararı oraya `## tarih - başlık` + Ne yapıldı/Neden biçiminde ekle.
+- Okul kurulumunun altyapı kaydı repo dışında (llm-cluster-wiki), buraya kopyalanmaz.
