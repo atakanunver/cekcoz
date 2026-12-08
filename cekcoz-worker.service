@@ -13,8 +13,8 @@ PrivateTmp=yes
 ProtectSystem=strict
 ReadWritePaths=/var/lib/cekcoz
 ProtectHome=yes
-MemoryMax=6G
-CPUQuota=800%
+MemoryMax=16G
+CPUQuota=2000%
 
 [Install]
 WantedBy=multi-user.target

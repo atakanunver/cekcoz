@@ -1,0 +1,171 @@
+"""Kalem yolu testleri: ağsız (LLM ve TTS mock)."""
+import json
+import subprocess
+import time
+from pathlib import Path
+
+import pytest
+from PIL import Image, ImageDraw
+
+from server import kalem
+from server.engines import sandbox
+from server.kalem import dogrula, motor, plan as plan_mod, satirlar
+from server.schemas import Solution
+from tests.test_engines import load, tone_wav_bytes
+
+ISARETLER = [
+    {"tur": "alti_ciz", "kutu": [100, 100, 150, 500]},
+    {"tur": "daire", "kutu": [200, 100, 250, 300]},
+    {"tur": "cizgi", "noktalar": [[600, 100], [600, 400]]},
+    {"tur": "yaz", "nokta": [650, 250], "metin": "2k"},
+    {"tur": "aci", "merkez": [800, 100], "kol1": [700, 150], "kol2": [800, 300], "metin": "60°"},
+]
+
+
+def ornek_plan(**ek) -> dict:
+    p = {"uygun": True, "soru_kutusu": [0, 0, 1000, 1000],
+         "adimlar": [{"baslik": "Verilenler", "anlatim": "Verilenleri işaretleyelim.",
+                      "isaretler": [dict(m) for m in ISARETLER], "yazi": ["2·24 = 48", "x = 60°"]}],
+         "cevap": "B) 48", "cevap_kutusu": [900, 300, 950, 400], "cevap_anlatim": "Cevap B şıkkı, 48."}
+    p.update(ek)
+    return p
+
+
+# ---------- plan şeması ----------
+def test_temizle_uygun_degil_ve_bozuk():
+    assert plan_mod.temizle({"uygun": False}) is None
+    assert plan_mod.temizle({"adimlar": []}) is None
+    assert plan_mod.temizle(ornek_plan(cevap="")) is None
+
+
+def test_temizle_gecersiz_isareti_atar_siksiz_cevapta_daire_yok():
+    p = ornek_plan(cevap="48", soru_kutusu="yok")
+    p["adimlar"][0]["isaretler"] += [{"tur": "bilinmeyen"}, {"tur": "yaz", "nokta": [1, 2], "metin": " "},
+                                     {"tur": "daire", "kutu": [1, 2, 3]}]
+    t = plan_mod.temizle(p)
+    assert len(t["adimlar"][0]["isaretler"]) == len(ISARETLER)
+    assert t["cevap_kutusu"] is None and t["soru_kutusu"] == [0, 0, 1000, 1000]
+
+
+# ---------- sayısal denetim (P2) ----------
+@pytest.mark.parametrize("satir", ["2·24 = 48 br²", "6/8 = 3/4", "|AE|² + 6² = 10²", "x = 60°",
+                                   "√7 ≈ 2,65 cm", "b = 4·3 = 12 cm", "A(ABCD) = 2·24 = 48 birimkare"])
+def test_sayisal_dogru_satirlar_hata_vermez(satir):
+    assert dogrula.sayisal_hatalar({"adimlar": [{"yazi": [satir]}]}) == []
+
+
+@pytest.mark.parametrize("satir", ["A(ABCD) = 2·24 = 49 br²", "2(3+4) = 15", "6/8 = 2/3"])
+def test_sayisal_yanlis_satirlar_yakalanir(satir):
+    assert len(dogrula.sayisal_hatalar({"adimlar": [{"yazi": [satir]}]})) == 1
+
+
+def test_sayi_kotu_niyetli_ifadeyi_hesaplamaz():
+    assert dogrula.sayi("__import__('os')") is None
+    assert dogrula.sayi("9**99999") is None
+
+
+@pytest.mark.parametrize("a,b,beklenen", [
+    ("B) 12", "B) 12", True), ("B) 12", "12 cm (B)", True), ("B) 12", "D) 16", False),
+    ("3/4", "0,75", True), ("48", "48 birimkare", True), ("60°", "x = 60°", True),
+    ("A) 36", "36", True), ("CE açıortay", "12", None)])
+def test_cevap_uyumu(a, b, beklenen):
+    assert dogrula.cevap_uyumu(a, b) is beklenen
+
+
+# ---------- kutu hizalama (P3) ----------
+def test_hizala_kelimelere_oturur_uzaktakine_dokunmaz():
+    p = ornek_plan()
+    kelimeler = [[110, 105, 140, 300], [112, 310, 142, 490], [500, 500, 530, 600]]
+    assert satirlar.hizala(p, kelimeler) >= 1
+    assert p["adimlar"][0]["isaretler"][0]["kutu"] == [110, 105, 142, 490]
+    assert p["adimlar"][0]["isaretler"][1]["kutu"] == [200, 100, 250, 300]  # içinde kelime yok
+    assert satirlar.hizala(p, None) == 0
+
+
+def test_ocr_gercek_gorselde_kutu_doner(tmp_path):
+    im = Image.new("RGB", (600, 200), "white")
+    ImageDraw.Draw(im).text((40, 80), "ABC ucgeninde verilenler", fill="black", font_size=32)
+    im.save(tmp_path / "s.png")
+    kutular = satirlar.oku(tmp_path / "s.png")
+    assert kutular and all(0 <= v <= 1000 for k in kutular for v in k)
+
+
+# ---------- arka plan görevleri ----------
+def test_bekle_baslatilmamis_ve_hatali(monkeypatch):
+    kalem._is.clear()
+    assert kalem.bekle("plan", 0.1) is None
+    kalem._is["plan"] = kalem._Gorev("plan", lambda: 1 / 0)
+    assert kalem.bekle("plan", 2) is None
+    kalem._is["plan"] = kalem._Gorev("plan", lambda: time.sleep(5))
+    assert kalem.bekle("plan", 0.1) is None  # zaman aşımı: beklemez
+
+
+# ---------- motor: doğrulama kararları ----------
+def _sol(verified: bool, cevap: str = "B) 48") -> Solution:
+    s = load("matematik")
+    return s.model_copy(update={"final_answer": cevap, "verification": s.verification.model_copy(update={"verified": verified})})
+
+
+def _plan_hazir(monkeypatch, p):
+    monkeypatch.setattr(kalem, "bekle", lambda ad, t: p if ad == "plan" else None)
+    monkeypatch.setattr(kalem, "gorsel", lambda: Path("/yok.png"))
+
+
+def test_dogrulanan_cozumle_celisen_plan_reddedilir(monkeypatch):
+    _plan_hazir(monkeypatch, ornek_plan(cevap="D) 16"))
+    with pytest.raises(motor.KalemYok):
+        motor._plan_hazirla(_sol(True), time.monotonic() + 300)
+
+
+def test_iki_bagimsiz_cozum_uyusursa_dogrulandi(monkeypatch):
+    _plan_hazir(monkeypatch, ornek_plan())
+    assert motor._plan_hazirla(_sol(False), time.monotonic() + 300)["_dogrulandi"] is True
+
+
+def test_sayisal_hata_onarilamazsa_reddedilir(monkeypatch):
+    p = ornek_plan()
+    p["adimlar"][0]["yazi"] = ["2·24 = 49"]
+    _plan_hazir(monkeypatch, p)
+    monkeypatch.setattr(plan_mod, "onar", lambda g, pl, h: pl)  # aynı hatalı planı geri verir
+    with pytest.raises(motor.KalemYok):
+        motor._plan_hazirla(_sol(False), time.monotonic() + 300)
+
+
+def test_kalem_yolu_duserse_sablona_gecer(env, monkeypatch, tmp_path):
+    from server import engines
+    from server.engines import manim_engine
+    out = tmp_path / "sablon.mp4"
+    monkeypatch.setattr(motor, "render_kalem", lambda *a: (_ for _ in ()).throw(motor.KalemYok("yok")))
+    monkeypatch.setattr(manim_engine, "render_manim", lambda s, w, budget: out)
+    monkeypatch.setattr(engines, "validate_mp4", lambda p: None)
+    assert engines.render(_sol(True), tmp_path / "is") == out
+
+
+# ---------- sahne: paralel bölüm render'ı uçtan uca (gerçek Manim, ~15 sn) ----------
+def test_paralel_bolumler_birlesir_ve_bolum_isaretli(env, monkeypatch, tmp_path):
+    from tests.test_engines import _chapters
+    wav = tmp_path / "ton.wav"
+    wav.write_bytes(tone_wav_bytes(1.0))
+    monkeypatch.setattr(motor, "synthesize", lambda text: wav)
+    gorsel = tmp_path / "soru.png"
+    im = Image.new("RGB", (500, 340), "white")
+    d = ImageDraw.Draw(im)
+    d.polygon([(60, 300), (250, 40), (440, 300)], outline="black", width=3)
+    d.text((40, 10), "ABC ucgeni", fill="black", font_size=24)
+    im.save(gorsel)
+    p = plan_mod.temizle(ornek_plan())
+    p["adimlar"].append({"baslik": "İkinci", "anlatim": "Devam.", "isaretler": [], "yazi": ["6/8 = 3/4"]})
+    monkeypatch.setattr(kalem, "bekle", lambda ad, t: p if ad == "plan" else None)
+    monkeypatch.setattr(kalem, "gorsel", lambda: gorsel)
+    calisan = []
+    gercek = sandbox.run_manim
+    monkeypatch.setattr(sandbox, "run_manim", lambda *a, **k: calisan.append(k["extra_env"]["PARCA"]) or gercek(*a, **k))
+    (tmp_path / "is").mkdir()
+    t = time.monotonic()
+    out = motor.render_kalem(_sol(False, "B) 48"), tmp_path / "is", time.monotonic() + 280)
+    assert sorted(calisan) == ["1", "2", "3"]  # adım 1, adım 2, cevap
+    info = json.loads(subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration:stream=width,height",
+                                      "-of", "json", str(out)], capture_output=True, text=True).stdout)
+    assert float(info["format"]["duration"]) > 3 and {"width": 1280, "height": 720} in info["streams"]
+    assert len(_chapters(out)) == 3
+    assert time.monotonic() - t < 120

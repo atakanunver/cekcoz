@@ -7,6 +7,8 @@ from server.utils import zaman
 
 
 def analyze(image_path: Path) -> Solution:
+    from server import kalem
+    kalem.baslat(Path(image_path))  # kalem planı çözüm çağrısıyla aynı anda, arka planda
     with zaman.olc("vision"):
         solution, model = solve_image(Path(image_path))
     zaman.RAPOR["model"] = model

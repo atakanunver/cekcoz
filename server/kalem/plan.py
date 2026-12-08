@@ -1,0 +1,127 @@
+"""Soru görseli -> kalem planı (vision LLM). Koordinatlar görselin tamamına göre 0-1000 normalize."""
+import json
+import logging
+import re
+import time
+from pathlib import Path
+
+import httpx
+
+from server.ai.vision import _chat, _NextModel, image_data_uri
+from server.config import get_settings
+
+log = logging.getLogger(__name__)
+TIMEOUT = 120
+TURLER = {"alti_ciz", "daire", "cizgi", "yaz", "aci"}
+
+PROMPT = """Sen akıllı tahtada soruyu SANAL BİR KALEMLE, SORUNUN ÜZERİNDE işaretleyerek çözen bir öğretmensin.
+Görseldeki ana soru Matematik ya da Fizik değilse veya soruyu güvenle okuyamıyorsan YALNIZ {"uygun": false} ver.
+Yoksa soruyu dikkatle ve DOĞRU çöz (işlemi kendi içinde iki kez kontrol et), sonra 3-6 adımlık bir kalem planına dök.
+
+Koordinatlar: görselin tamamına göre 0-1000 normalize. Kutu = [ymin, xmin, ymax, xmax], nokta = [y, x].
+Şekil noktalarında harfin değil GEOMETRİK NOKTANIN (köşe, kesişim) koordinatını ver.
+
+İşaret türleri (her adımda 1-4 tane, en önemlileri):
+- {"tur":"alti_ciz","kutu":[...]}          verilen bir bilginin/ifadenin altını çiz (kutu o satırı tam sarsın)
+- {"tur":"daire","kutu":[...]}             bir ifadeyi/harfi daire içine al
+- {"tur":"cizgi","noktalar":[[y,x],[y,x]]}  şekilde bir kenarı/doğru parçasını renkli kalemle üzerinden geç
+- {"tur":"yaz","nokta":[y,x],"metin":"2k"}  şeklin üzerine kısa değer/etiket yaz; nokta = yazının merkezi, çizgiye ve başka yazıya binmesin
+- {"tur":"aci","merkez":[y,x],"kol1":[y,x],"kol2":[y,x],"metin":"60°"}  açıyı yayla işaretle (merkez köşe, kollar iki ışın üzerinde birer nokta)
+
+Her adım:
+- "baslik": 2-4 kelime
+- "anlatim": öğretmenin sesli söyleyeceği 1-2 kısa, doğal Türkçe cümle. Sembol YAZMA, okunuşunu yaz ("A B uzunluğu", "x kare"). Kişisel veri yazma.
+- "isaretler": yukarıdaki türlerden liste
+- "yazi": sağdaki kâğıda el yazısıyla yazılacak 1-3 KISA satır (her satır en çok ~28 karakter). Düz metin + unicode (², √, ·, ⊥, ∠, °, →). LaTeX YOK. Sayısal işlemleri "2·24 = 48" gibi eşitlik zinciriyle yaz.
+
+Ayrıca:
+- "soru_kutusu": ana sorunun (şekil, verilenler, soru kökü, şıklar) tamamını saran kutu; menü, başka soru vb. dışarıda.
+- "cevap": kısa cevap; şık varsa "D) 16" biçiminde
+- "cevap_kutusu": doğru şıkkın kutusu; şık YOKSA null
+- "cevap_anlatim": cevabı söyleyen tek cümle
+
+Yalnız JSON ver:
+{"uygun":true,"soru_kutusu":[...],"adimlar":[{"baslik":"","anlatim":"","isaretler":[],"yazi":[]}],"cevap":"","cevap_kutusu":null,"cevap_anlatim":""}"""
+
+ONARIM = """Planındaki kâğıt satırlarında şu sayısal eşitlikler TUTMUYOR:
+{hatalar}
+Soruyu yeniden kontrol et ve planın DÜZELTİLMİŞ hâlinin tamamını aynı JSON biçiminde ver. Yalnız JSON."""
+
+
+def _sayilar(v, n: int) -> bool:
+    return isinstance(v, list) and len(v) == n and all(isinstance(x, (int, float)) for x in v)
+
+
+def _isaret_gecerli(m) -> bool:
+    if not isinstance(m, dict) or m.get("tur") not in TURLER:
+        return False
+    t = m["tur"]
+    if t in ("alti_ciz", "daire"):
+        return _sayilar(m.get("kutu"), 4)
+    if t == "cizgi":
+        n = m.get("noktalar")
+        return isinstance(n, list) and len(n) >= 2 and all(_sayilar(p, 2) for p in n[:2])
+    if t == "yaz":
+        return _sayilar(m.get("nokta"), 2) and isinstance(m.get("metin"), str) and m["metin"].strip() != ""
+    return all(_sayilar(m.get(k), 2) for k in ("merkez", "kol1", "kol2"))
+
+
+def temizle(plan) -> dict | None:
+    """Şemaya uymayan planı reddeder (None); geçersiz tekil işaretleri atar."""
+    if not isinstance(plan, dict) or plan.get("uygun") is False:
+        return None
+    adimlar = plan.get("adimlar")
+    if not isinstance(adimlar, list) or not 1 <= len(adimlar) <= 8:
+        return None
+    for a in adimlar:
+        if not isinstance(a, dict) or not str(a.get("anlatim", "")).strip():
+            return None
+        a["baslik"] = str(a.get("baslik", "")).strip()[:40]
+        a["isaretler"] = [m for m in a.get("isaretler") or [] if _isaret_gecerli(m)][:5]
+        a["yazi"] = [str(s).strip() for s in a.get("yazi") or [] if str(s).strip()][:4]
+    if not str(plan.get("cevap", "")).strip() or not str(plan.get("cevap_anlatim", "")).strip():
+        return None
+    if not _sayilar(plan.get("soru_kutusu"), 4):
+        plan["soru_kutusu"] = [0, 0, 1000, 1000]
+    if not _sayilar(plan.get("cevap_kutusu"), 4) or not re.match(r"\s*[A-E]\s*\)", str(plan["cevap"])):
+        plan["cevap_kutusu"] = None  # şıksız soruda daire çizilmez
+    return plan
+
+
+def _iste(mesajlar: list[dict], baslangic: float) -> dict | None:
+    modeller = [m.strip() for m in get_settings().VISION_MODELS.split(",") if m.strip()]
+    with httpx.Client(timeout=TIMEOUT) as client:
+        for model in modeller:
+            t = time.monotonic()
+            try:
+                metin = _chat(client, model, mesajlar)
+                m = re.search(r"\{.*\}", metin, re.S)
+                plan = temizle(json.loads(m.group(0)) if m else None)
+                log.info("kalem plan model=%s süre=%.1f sonuç=%s", model, time.monotonic() - t,
+                         "ok" if plan else "uygun değil")
+                if plan is not None:
+                    plan["_model"] = model
+                    plan["_plan_sn"] = round(time.monotonic() - baslangic, 1)
+                return plan  # "uygun değil" de kesin cevaptır; sıradaki model denenmez
+            except (_NextModel, ValueError) as e:
+                log.warning("kalem plan model=%s süre=%.1f sonuç=%s", model, time.monotonic() - t, e)
+    return None
+
+
+def plan_al(gorsel: Path) -> dict | None:
+    uri = image_data_uri(gorsel)
+    mesajlar = [{"role": "user", "content": [{"type": "text", "text": PROMPT},
+                                             {"type": "image_url", "image_url": {"url": uri}}]}]
+    return _iste(mesajlar, time.monotonic())
+
+
+def onar(gorsel: Path, plan: dict, hatalar: list[str]) -> dict | None:
+    """Sayısal hataları bildirip düzeltilmiş planı ister (tek tur)."""
+    eski = {k: v for k, v in plan.items() if not k.startswith("_")}
+    mesajlar = [
+        {"role": "user", "content": [{"type": "text", "text": PROMPT},
+                                     {"type": "image_url", "image_url": {"url": image_data_uri(gorsel)}}]},
+        {"role": "assistant", "content": json.dumps(eski, ensure_ascii=False)},
+        {"role": "user", "content": ONARIM.format(hatalar="\n".join(f"- {h}" for h in hatalar))},
+    ]
+    return _iste(mesajlar, time.monotonic())

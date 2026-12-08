@@ -112,7 +112,8 @@ def _rapor(jid: str, toplam: float, hata_ad: str | None = None) -> dict:
         "vision": f" model={r.get('model')}",
         "dogrulama": f" verified={r.get('verified')} yöntem=sympy",
         "tts": f" cümle={r.get('tts_cumle', 0)} önbellek={r.get('tts_onbellek', 0)}",
-        "render": f" yol={r.get('render_yolu', '?')} onarım={r.get('onarim', 0)}",
+        "render": f" yol={r.get('render_yolu', '?')} onarım={r.get('onarim', 0)}"
+                  + (f" kalem_plan_bekleme={r['kalem_plan']:.1f} uyum={r.get('kalem_uyum')}" if "kalem_plan" in r else ""),
         "mux": f" bölüm={r.get('bolum', 0)}",
     }
     for ad, sn in sureler.items():

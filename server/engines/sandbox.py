@@ -29,7 +29,8 @@ def _limits(timeout: int):
     return apply
 
 
-def run_manim(scene_file: Path, scene_name: str, workdir: Path, timeout: int) -> SandboxResult:
+def run_manim(scene_file: Path, scene_name: str, workdir: Path, timeout: int,
+              extra_env: dict[str, str] | None = None) -> SandboxResult:
     workdir = Path(workdir)
     (workdir / "tmp").mkdir(exist_ok=True)
     env = {
@@ -38,6 +39,7 @@ def run_manim(scene_file: Path, scene_name: str, workdir: Path, timeout: int) ->
         "LANG": "C.UTF-8",
         "TMPDIR": str(workdir / "tmp"),
         "TEXMFVAR": str(workdir / "texmf"),
+        **(extra_env or {}),
     }
     cmd = [sys.executable, "-m", "manim", "render", "--resolution", "1280,720", "--frame_rate", "30",
            "--media_dir", str(workdir / "media"), "--disable_caching", "-o", "out", str(scene_file), scene_name]
