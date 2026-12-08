@@ -6,16 +6,14 @@ import json
 import logging
 import shutil
 import time
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from server import kalem
-from server.engines import sandbox
+from server.engines import paralel
 from server.kalem import dogrula, plan as plan_mod, satirlar
 from server.schemas import Solution
 from server.tts import synthesize
 from server.utils import zaman
-from server.utils.ffmpeg import add_chapters, audio_duration, finalize_mp4, has_audio, run
 
 log = logging.getLogger(__name__)
 HERE = Path(__file__).parent
@@ -67,22 +65,6 @@ def _sesler(plan: dict, workdir: Path) -> None:
             oge["ses" if alan == "anlatim" else "cevap_ses"] = f"ses/{ad}"
 
 
-def _render(workdir: Path, n: int, bolumler: list[int], son: float) -> dict[int, Path]:
-    """Verilen bölümleri paralel render eder; {k: mp4}. Biri bile başarısızsa KalemYok."""
-    def tek(k: int):
-        d = workdir / f"p{k}"
-        shutil.rmtree(d, ignore_errors=True)
-        d.mkdir()
-        return k, sandbox.run_manim(workdir / "sahne.py", "KalemSahnesi", d, max(1, int(_kalan(son))),
-                                    extra_env={"PLAN": str(workdir / "plan.json"), "PARCA": str(k)})
-    with ThreadPoolExecutor(max_workers=n) as havuz:
-        sonuclar = dict(havuz.map(tek, bolumler))
-    bozuk = [k for k, r in sonuclar.items() if not r.ok]
-    if bozuk:
-        raise KalemYok(f"bölüm {bozuk} render edilemedi: {sonuclar[bozuk[0]].stderr[-300:]}")
-    return {k: r.mp4 for k, r in sonuclar.items()}
-
-
 def render_kalem(solution: Solution, workdir: Path, son: float) -> Path:
     gorsel = kalem.gorsel()
     if gorsel is None or not gorsel.is_file():
@@ -97,26 +79,14 @@ def render_kalem(solution: Solution, workdir: Path, son: float) -> Path:
     shutil.copyfile(HERE / "sahne.py", workdir / "sahne.py")
     (workdir / "plan.json").write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
     n = len(plan["adimlar"]) + 1
-    with zaman.olc("kalem_render"):
-        parcalar = _render(workdir, n, list(range(1, n + 1)), son)
-    return _birlestir(plan, parcalar, n, workdir)
-
-
-def _birlestir(plan: dict, parcalar: dict[int, Path], n: int, workdir: Path) -> Path:
-    with zaman.olc("mux"):
-        liste = workdir / "parcalar.txt"
-        liste.write_text("".join(f"file '{parcalar[k]}'\n" for k in range(1, n + 1)), encoding="utf-8")
-        ham = workdir / "kalem_ham.mp4"
-        run(["ffmpeg", "-v", "error", "-y", "-f", "concat", "-safe", "0", "-i", str(liste), "-c", "copy", str(ham)])
-        if not has_audio(ham):
-            raise KalemYok("birleşik videoda ses yok")
-        out = finalize_mp4(ham, workdir / "cozum.mp4")
-        basliklar = [a["baslik"] or f"Adım {i}" for i, a in enumerate(plan["adimlar"], 1)] + ["Cevap"]
-        bolumler, t = [], 0.0
-        for k in range(1, n + 1):
-            bolumler.append({"title": basliklar[k - 1], "start": round(t, 3)})
-            t += audio_duration(parcalar[k])
-        add_chapters(out, bolumler)
-        zaman.RAPOR["bolum"] = n
+    basliklar = [a["baslik"] or f"Adım {i}" for i, a in enumerate(plan["adimlar"], 1)] + ["Cevap"]
+    try:
+        with zaman.olc("kalem_render"):
+            parcalar = paralel.render_et(workdir / "sahne.py", "KalemSahnesi", workdir, list(range(1, n + 1)), son,
+                                         env={"PLAN": str(workdir / "plan.json")})
+        with zaman.olc("mux"):
+            out = paralel.birlestir(parcalar, basliklar, workdir)
+    except paralel.BolumHatasi as e:
+        raise KalemYok(str(e)) from e
+    zaman.RAPOR["bolum"] = n
     return out
-

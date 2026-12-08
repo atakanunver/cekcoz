@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 
 from server.config import get_settings
-from server.engines import codegen, sandbox
+from server.engines import codegen, paralel
 from server.schemas import Solution
 from server.tts import synthesize
 from server.utils import zaman
@@ -65,13 +65,18 @@ def render_manim(solution: Solution, workdir: Path, budget: float | None = None)
         budget = get_settings().JOB_TIMEOUT - ANALYSIS_RESERVE
     deadline = time.monotonic() + budget
     data = prepare(solution, workdir)
-    res = sandbox.run_manim(workdir / "manim_template.py", "CozumSahnesi", workdir,
-                            max(1, int(deadline - time.monotonic())))
-    if res.ok:
+    n = len(data["steps"]) + 1  # adımlar + cevap; her biri ayrı süreçte paralel render edilir
+    try:
+        parcalar = paralel.render_et(workdir / "manim_template.py", "CozumSahnesi", workdir,
+                                     list(range(1, n + 1)), deadline)
+        with zaman.olc("mux"):
+            out = paralel.birlestir(parcalar, [s["title"] for s in data["steps"]] + ["Cevap"], workdir)
+            zaman.RAPOR["bolum"] = n
         zaman.RAPOR["render_yolu"] = "sablon"
-        return _finish(res.mp4, workdir)
+        return out
+    except paralel.BolumHatasi as e:
+        log.warning("şablon render başarısız, LLM yedeğine geçiliyor: %s", str(e)[-500:])
     (workdir / "chapters.json").unlink(missing_ok=True)  # şablondan kalan bölümler LLM videosuna uymaz
-    log.warning("şablon render başarısız, LLM yedeğine geçiliyor: %s", res.stderr[-500:])
     try:
         mp4 = codegen.build_with_llm(data, workdir, deadline)
         if mp4 is not None and has_audio(mp4):

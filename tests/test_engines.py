@@ -43,6 +43,27 @@ def fake_tts(env, tmp_path, monkeypatch):
     return wav
 
 
+def _ses_baslangiclari(mp4) -> list[float]:
+    import re
+    r = subprocess.run(["ffmpeg", "-i", str(mp4), "-af", "silencedetect=n=-40dB:d=0.3", "-f", "null", "-"],
+                       capture_output=True, text=True)
+    sure = float(re.search(r"Duration: (\d+):(\d+):([\d.]+)", r.stderr).group(3)) + \
+        60 * float(re.search(r"Duration: (\d+):(\d+)", r.stderr).group(2))
+    # dosya sonundaki sessizliğin "bitişi" ses başlangıcı değildir
+    return [float(x) for x in re.findall(r"silence_end: ([0-9.]+)", r.stderr) if float(x) < sure - 0.2]
+
+
+def assert_ses_senkron(paralel_mp4, tek_mp4) -> None:
+    """Paralel birleştirilen videonun sesi, aynı sahnenin tek süreçte render edilmiş hâliyle aynı anlarda
+    başlamalı (sahte TTS sürekli ton: sessizliğin bittiği anlar karşılaştırılır) ve görüntüyle aynı uzunlukta olmalı."""
+    r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "stream=codec_type,duration", "-of", "json",
+                        str(paralel_mp4)], capture_output=True, text=True)
+    sure = {s["codec_type"]: float(s["duration"]) for s in json.loads(r.stdout)["streams"] if "duration" in s}
+    assert abs(sure["audio"] - sure["video"]) < 0.15, sure
+    p, t = _ses_baslangiclari(paralel_mp4), _ses_baslangiclari(tek_mp4)
+    assert len(p) == len(t) and all(abs(a - b) < 0.12 for a, b in zip(p, t)), f"paralel {p} / tek süreç {t}"
+
+
 def _chapters(path) -> list[float]:
     r = subprocess.run(["ffprobe", "-v", "error", "-show_chapters", "-of", "json", str(path)],
                        capture_output=True, text=True)
@@ -121,6 +142,33 @@ def test_manim_sablon_matematik(fake_tts, tmp_path):
     assert r.stdout.strip() == "h264,1280,720"
     ch = _chapters(out)
     assert len(ch) == len(load("matematik").steps) + 1 and ch == sorted(ch)
+
+
+@pytest.mark.slow
+def test_manim_sablon_paralel_bolumler_dikissiz_ve_ses_senkron(fake_tts, tmp_path, monkeypatch):
+    """Her bölüm ayrı süreçte çizilir; ses görüntüyle hizalı, bölüm geçişinde kare sıçramaz."""
+    import numpy as np
+    from PIL import Image
+    calisan = []
+    gercek = sandbox.run_manim
+    monkeypatch.setattr(sandbox, "run_manim",
+                        lambda *a, **k: calisan.append((k.get("extra_env") or {}).get("PARCA")) or gercek(*a, **k))
+    sol = load("matematik")
+    out = manim_engine.render_manim(sol, tmp_path / "w")
+    n = len(sol.steps) + 1
+    assert sorted(calisan, key=int) == [str(k) for k in range(1, n + 1)]
+    ref = gercek(tmp_path / "w" / "manim_template.py", "CozumSahnesi", tmp_path / "w", 200)
+    assert ref.ok
+    assert_ses_senkron(out, ref.mp4)
+    for k in range(1, n):
+        a = next((tmp_path / "w" / f"p{k}").rglob("out.mp4"))
+        b = next((tmp_path / "w" / f"p{k + 1}").rglob("out.mp4"))
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-sseof", "-0.05", "-i", str(a), "-frames:v", "1", str(tmp_path / "s.png")])
+        subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", str(b), "-frames:v", "1", str(tmp_path / "i.png")])
+        x = np.asarray(Image.open(tmp_path / "s.png").convert("L"), dtype=int)
+        y = np.asarray(Image.open(tmp_path / "i.png").convert("L"), dtype=int)
+        assert (np.abs(x - y) > 40).mean() < 0.01, f"bölüm {k}->{k + 1} geçişinde kare farkı"
+    assert validate_mp4(out)["duration"] > 5
 
 
 @pytest.mark.parametrize("src", [
@@ -219,9 +267,11 @@ def test_sablon_bozuk_codegen_onarir(fake_tts, tmp_path, monkeypatch):
     real = sandbox.run_manim
     n = {"run": 0}
 
-    def run(scene, name, workdir, timeout):
+    def run(scene, name, workdir, timeout, extra_env=None):
+        if extra_env and "PARCA" in extra_env:  # şablonun paralel bölümleri: hepsi bozuk
+            return _fail()
         n["run"] += 1
-        return _fail() if n["run"] == 1 else real(scene, name, workdir, timeout)  # 1. çağrı = şablon
+        return real(scene, name, workdir, timeout)
 
     text = sol.steps[0].narration
     answers = iter(["```python\n" + GOOD % {"t": text} + "\nundefined_name\n```", "```python\n" + GOOD % {"t": text} + "```"])
@@ -230,7 +280,7 @@ def test_sablon_bozuk_codegen_onarir(fake_tts, tmp_path, monkeypatch):
     monkeypatch.setattr(codegen, "_chat", lambda m, t=0: next(answers))
     out = manim_engine.render_manim(sol, tmp_path / "w")
     assert validate_mp4(out)["duration"] > 1
-    assert n["run"] == 3  # şablon + bozuk kod + onarılmış kod
+    assert n["run"] == 2  # bozuk kod + onarılmış kod
 
 
 def test_hepsi_basarisiz_slayta_duser(fake_tts, tmp_path, monkeypatch):
@@ -293,7 +343,8 @@ def test_butce_dusukse_codegen_atlanir(fake_tts, tmp_path, monkeypatch):
     monkeypatch.setattr(sandbox, "run_manim", lambda *a, **k: seen.append(a[3]) or _fail())
     monkeypatch.setattr(codegen, "_chat", lambda *a, **k: pytest.fail("codegen çağrılmamalıydı"))
     out = manim_engine.render_manim(load("matematik"), tmp_path / "w", budget=10)
-    assert validate_mp4(out) and seen == [seen[0]] and seen[0] <= 10  # yalnız şablon denendi, sonra slayt
+    # yalnız şablonun paralel bölümleri denendi (bütçe içinde), sonra slayt
+    assert validate_mp4(out) and len(seen) == len(load("matematik").steps) + 1 and max(seen) <= 10
 
 
 def test_tts_onbellek_anahtari_hizi_icerir(env, monkeypatch):

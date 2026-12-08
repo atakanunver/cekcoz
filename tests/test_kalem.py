@@ -143,7 +143,7 @@ def test_kalem_yolu_duserse_sablona_gecer(env, monkeypatch, tmp_path):
 
 # ---------- sahne: paralel bölüm render'ı uçtan uca (gerçek Manim, ~15 sn) ----------
 def test_paralel_bolumler_birlesir_ve_bolum_isaretli(env, monkeypatch, tmp_path):
-    from tests.test_engines import _chapters
+    from tests.test_engines import _chapters, assert_ses_senkron
     wav = tmp_path / "ton.wav"
     wav.write_bytes(tone_wav_bytes(1.0))
     monkeypatch.setattr(motor, "synthesize", lambda text: wav)
@@ -168,4 +168,10 @@ def test_paralel_bolumler_birlesir_ve_bolum_isaretli(env, monkeypatch, tmp_path)
                                       "-of", "json", str(out)], capture_output=True, text=True).stdout)
     assert float(info["format"]["duration"]) > 3 and {"width": 1280, "height": 720} in info["streams"]
     assert len(_chapters(out)) == 3
+    tek_dir = tmp_path / "tek"
+    tek_dir.mkdir()
+    ref = gercek(tmp_path / "is" / "sahne.py", "KalemSahnesi", tek_dir, 200,
+                 extra_env={"PLAN": str(tmp_path / "is" / "plan.json")})
+    assert ref.ok
+    assert_ses_senkron(out, ref.mp4)
     assert time.monotonic() - t < 120

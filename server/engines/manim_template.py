@@ -1,6 +1,9 @@
 """Güvenilir Manim sahne şablonu. solution.json'u ÇALIŞMA ANINDA okur (koda gömülmez).
-Stil: koyu lacivert zemin, beyaz metin, sarı vurgu."""
+Stil: koyu lacivert zemin, beyaz metin, sarı vurgu.
+PARCA=k ortamda verilirse yalnız k. bölüm (1..adım sayısı, son bölüm = cevap) çizilir; öncekiler kare
+yazılmadan kurulur. Bölümler ayrı süreçlerde paralel render edilip motor tarafından birleştirilir."""
 import json
+import os
 import re
 import textwrap
 from pathlib import Path
@@ -12,6 +15,8 @@ from manim_voiceover import VoiceoverScene
 from sympy.parsing.sympy_parser import (convert_xor, implicit_multiplication_application, parse_expr,
                                         standard_transformations)
 from voice_service import PrecomputedService
+
+PARCA = int(os.environ.get("PARCA", "0"))
 
 BG = "#0A1128"
 FG = WHITE
@@ -125,6 +130,17 @@ def soru_ekle(scene):
     TOP = 0.75
 
 
+def atla(scene, evet: bool) -> None:
+    """evet ise sonraki play/wait kare yazmadan son hâli uygular, ses eklenmez (Manim'in atlama kipi; play her
+    çağrıda _original_skipping_status'a döner). Atlamadan çıkarken sahne saati sıfırlanır; yoksa ses atlanan
+    süre kadar geç yerleşir (ölçüldü: 1,5 sn video + 6 sn ses)."""
+    r = scene.renderer
+    if r.skip_animations and not evet:
+        r.time = 0
+    r._original_skipping_status = evet
+    r.skip_animations = evet
+
+
 class CozumSahnesi(VoiceoverScene):
     def construct(self):
         data = json.loads((Path(__file__).parent / "solution.json").read_text(encoding="utf-8"))
@@ -141,6 +157,9 @@ class CozumSahnesi(VoiceoverScene):
         title = prev = expl = title_bg = prev_bg = None
         chapters = []
         for i, st in enumerate(steps):
+            if PARCA and i + 1 > PARCA:
+                return
+            atla(self, bool(PARCA) and i + 1 < PARCA)
             new_title = fit(Text(f"{i + 1}/{n}  {st['title']}", font=FONT, font_size=52, color=ACCENT),
                             max_w=FULL_W, max_h=0.9)
             new_title.to_edge(UP, buff=TOP)
@@ -200,6 +219,9 @@ class CozumSahnesi(VoiceoverScene):
                     self.play(FadeIn(extra), run_time=0.5)
             self.wait(1.5)
             title, expl, title_bg, prev_bg = new_title, extra, new_title_bg, main_bg
+        if PARCA and n + 1 > PARCA:  # son adımın bölümü cevabı çizmez; cevap ayrı bölüm
+            return
+        atla(self, False)
         chapters.append({"title": "Cevap", "start": round(self.renderer.time, 3)})
         outs = [FadeOut(m) for m in (title, expl, prev, title_bg, prev_bg) if m is not None]
         self.play(*outs, run_time=0.5)
@@ -211,7 +233,8 @@ class CozumSahnesi(VoiceoverScene):
             self.play(FadeIn(label), Write(ans), run_time=min(tracker.duration * 0.5, 1.5))
             self.play(Create(box), run_time=0.6)
         self.wait(1.5)
-        (Path(__file__).parent / "chapters.json").write_text(json.dumps(chapters, ensure_ascii=False), encoding="utf-8")
+        if not PARCA:  # paralel modda bölümleri motor parça sürelerinden yazar
+            (Path(__file__).parent / "chapters.json").write_text(json.dumps(chapters, ensure_ascii=False), encoding="utf-8")
 
     def make_graph(self, f):
         """(axes+eğri, kök noktaları) ya da None."""
