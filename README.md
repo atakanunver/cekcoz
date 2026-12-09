@@ -23,7 +23,7 @@
 - **Doğru çözüm önce:** görsel soru güçlü vision modelleriyle (yedekli model sırası) okunur; matematikte cevap **SymPy ile bağımsız doğrulanır**, doğrulanamazsa videoda "Doğrulanmadı" yazar. Okunamayan soru için çözüm uydurulmaz.
 - **Manim animasyonu + Türkçe ses:** Matematik/Fizik/Kimya için formüllü animasyon, sözel dersler için slayt video; yerel Türkçe TTS ile seslendirme.
 - **Adım adım kontrol:** video bölümlere ayrılır; ◀ Önceki · ⟲ Tekrar · ⏸ Dur · 👍 · 👎 · ✕ butonları her zaman görünür.
-- **Öğretmen geri bildirimi:** 👎 "yanlış/eksik çözdü" demektir, loglara ve veritabanına işlenir; 👎 videolar 1 gün sonra silinir, 👍 videolar saklanır.
+- **Öğretmen geri bildirimi:** 👎 "yanlış/eksik çözdü" demektir, loglara ve veritabanına işlenir; 👍 ve 👎 videolar saklanır (👎 olanlar neyin yanlış yapıldığını incelemek için).
 - **Gizlilik:** yalnız öğretmenin seçtiği bölge sunucuya gider; tahta istemcisi hafiftir (≈65 MB RAM), eski i3 tahtalarda çalışır.
 - **Ölçülebilir:** her işin her aşaması (`vision`, `tts`, `render`, `mux`) süresiyle loglanır.
 
@@ -94,12 +94,12 @@ Kurulum: `SSHPASS=<parola> client/kur_tahta.sh <tahta_adresi> <sunucu_url>` → 
 Durumlar: kırmızı hazır · sarı işleniyor · yeşil video hazır · turuncu hata. Uzun basma: konumu sıfırla / kapat.
 Dokununca simge listesi: ▶ Son video · ✂ Soru seç (donmuş ekranda parmakla çerçeve → ✓ Çöz; Tüm ekran / İptal) · 🕘 Geçmiş (bu tahtanın videoları, soru resmi, 👍/👎, dokun → oynat) · ✕.
 Oynatıcı (`client/adim.lua`, mpv): video akar, alt bant hep görünür: ◀ Önceki · ⟲ Tekrar · ⏸ Dur/▶ Devam · 👍 Beğen · 👎 Beğenme (yanlış/eksik) · ✕ Kapat. Videoda sağ yarı soru resmi, sol yarı çözüm (resim yoksa tam genişlik); alt %20 bant için boş.
-Saklama: 👎 1 gün sonra, işaretsiz RETENTION_DAYS (7) sonra silinir; 👍 silinmez.
+Saklama: işaretsiz videolar RETENTION_DAYS (7) sonra silinir; 👍 ve 👎 silinmez.
 
 ## Sorun giderme
 - `journalctl -u cekcoz-worker -f` — `vision model=<m> süre=.. sonuç=HTTP 503` (WARNING) = o model düştü, sıradakine geçildi.
 - "Neden bu kadar bekledik?": `journalctl -u cekcoz-worker | grep aşama=` — her işte tek satır: `job <id8> aşama=<vision|dogrulama|tts|render|mux|toplam> süre=<sn> [ek]`; hata: `job <id8> HATA aşama=<ad> süre=<sn> : <detay>`. Süreler `GET /api/video/{id}/bilgi` içinde `sureler`, `model`, `render_yolu` olarak da var.
-- Yanlış çözüm bildirimi: `journalctl -u cekcoz-api | grep "GERI BILDIRIM"`; çözümün tam JSON'u `outputs/<job_id>.json`. Saklama: 👍 (`begen`) işlerin mp4/json/görseli hiç silinmez; 👎 (`begenme`) olanlarınki geri bildirimden 24 saat sonra silinir (DB satırı ve log kalır); işaretsizler `RETENTION_DAYS` (7) sonra silinir. Temizlik worker döngüsünde saatte bir çalışır. Videoda sağ yarıda soru görseli görünür (görsel okunamazsa tam genişlik düzen).
+- Yanlış çözüm bildirimi: `journalctl -u cekcoz-api | grep "GERI BILDIRIM"`; çözümün tam JSON'u `outputs/<job_id>.json`. Saklama: geri bildirim almış (👍 `begen` ya da 👎 `begenme`) işlerin mp4/json/görseli hiç silinmez — 👎 videolar neyin yanlış yapıldığını incelemek için kalır; işaretsizler `RETENTION_DAYS` (7) sonra silinir. Temizlik worker döngüsünde saatte bir çalışır. Videoda sağ yarıda soru görseli görünür (görsel okunamazsa tam genişlik düzen).
 - `/api/saglik` `llm:false` → LLM anahtarı / uç nokta; `tts:false` → TTS servisi.
 - Tahtada: `~/.cache/cekcoz/istemci.log`.
 

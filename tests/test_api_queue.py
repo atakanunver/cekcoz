@@ -295,14 +295,13 @@ def _is_dosyalari(client, tur=None, saat_once=0.0, dosya_yasi_gun=8):
 
 def test_temizlik_saklama_kurallari(client):
     from server.utils.files import cleanup_old
-    sil_25 = _is_dosyalari(client, "begenme", 25)
-    kal_23 = _is_dosyalari(client, "begenme", 23)
+    kal_begenme = _is_dosyalari(client, "begenme", 24 * 30, dosya_yasi_gun=30)  # 👎 inceleme için saklanır
     kal_begen = _is_dosyalari(client, "begen", 24 * 30, dosya_yasi_gun=30)
     sil_isaretsiz = _is_dosyalari(client)
     kal_yeni = _is_dosyalari(client, dosya_yasi_gun=1)
     cleanup_old()
-    assert not any(p.exists() for p in sil_25 + sil_isaretsiz)
-    assert all(p.exists() for p in kal_23 + kal_begen + kal_yeni)
-    assert len(client.get("/api/gecmis").json()) == 5
+    assert not any(p.exists() for p in sil_isaretsiz)
+    assert all(p.exists() for p in kal_begenme + kal_begen + kal_yeni)
+    assert len(client.get("/api/gecmis").json()) == 4
 
 

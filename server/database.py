@@ -98,7 +98,7 @@ def list_between(bas_iso: str, son_iso: str) -> list[dict]:
     """created_at ∈ [bas, son) olan işler, geri bildirimleriyle (rapor için). ISO UTC metinleri sıralanabilir."""
     with closing(connect()) as c:
         rows = c.execute(
-            "SELECT j.id, j.tahta_id, j.status, j.subject, j.message, j.created_at, j.image_path, j.meta_json,"
+            "SELECT j.id, j.tahta_id, j.status, j.subject, j.message, j.created_at, j.image_path, j.video_path, j.meta_json,"
             " g.tur AS geri_bildirim, g.notu AS geri_bildirim_notu"
             " FROM jobs j LEFT JOIN geri_bildirim g ON g.job_id=j.id"
             " WHERE j.created_at >= ? AND j.created_at < ? ORDER BY j.created_at", (bas_iso, son_iso)

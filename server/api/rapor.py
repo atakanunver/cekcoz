@@ -102,6 +102,7 @@ def rapor_olustur(isler: list[dict], pazartesi: date) -> dict:
         "yol": r["_meta"].get("render_yolu"), "dogrulandi": r["_meta"].get("verified"),
         "not": r["geri_bildirim_notu"],
         "soru_url": f"/api/is/{r['id']}/soru" if r["image_path"] and Path(r["image_path"]).is_file() else None,
+        "video_url": f"/api/video/{r['id']}" if r.get("video_path") and Path(r["video_path"]).is_file() else None,
     } for r in hafta if r["geri_bildirim"] == "begenme"]
     hatalar = Counter(r["message"] for r in hafta if r["status"] == "failed")
     return {

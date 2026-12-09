@@ -36,7 +36,7 @@ Aşamalar (`server/worker/processor.py`):
 
 Ölçüm: `server/utils/zaman.py` `RAPOR` (iş başına ayrı süreç olduğu için modül düzeyi global). Her iş `job <id8> aşama=<vision|dogrulama|tts|render|mux|toplam> süre=..` satırı basar; hata `job <id8> HATA aşama=..`. Süreler meta_json `sureler`'de. Canlı log: `/var/lib/cekcoz/logs/worker.log` (root ile okunur).
 
-Saklama (`server/utils/files.py` `cleanup_old`, worker'da saatte bir): 👍 süresiz, 👎 24 saat, işaretsiz `RETENTION_DAYS`.
+Saklama (`server/utils/files.py` `cleanup_old`, worker'da saatte bir): 👍 ve 👎 süresiz (👎 inceleme için), işaretsiz `RETENTION_DAYS`.
 
 ## Kurallar ve tuzaklar
 

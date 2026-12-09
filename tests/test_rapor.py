@@ -40,6 +40,7 @@ def test_hafta_siniri_turkiye_saati_ve_sayimlar(client):
     assert r["deneme_haric"] == 2 and "kalem-test" not in {x["ad"] for x in r["tahtalar"]}
     [b] = r["begenmeler"]
     assert (b["job_id"], b["tahta"], b["ders"], b["konu"], b["not"], b["soru_url"]) == ("b", "fenlab", "Fizik", "Isı", "yanlış", None)
+    assert b["video_url"] is None  # dosya yok
     assert b["zaman"].startswith("2026-12-09T11:00")  # Türkiye saati
     assert len(r["egilim"]) == 8 and r["egilim"][-1] == {"hafta": "2026-W50", "baslangic": "2026-12-07",
                                                          "soru": 4, "begen": 1, "begenme": 1}
