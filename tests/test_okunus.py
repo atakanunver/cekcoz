@@ -23,6 +23,9 @@ from server.tts import okunus
     ("MÖ 220 yılında.", "milattan önce 220 yılında."),
     ("X ışını", "iks ışını"),
     ("Kelime içindeki büyük harfler dokunulmaz: Ankara, ABCDEF.", "Kelime içindeki büyük harfler dokunulmaz: Ankara, ABCDEF."),
+    ("x'in katsayısı a eksi 2b", "iks'in katsayısı a eksi 2b"),
+    ("f(b) değeri f b ve (x) için", "ef(be) değeri ef be ve (iks) için"),
+    ("Yol 5 m, süre 3 s; ve o gelir.", "Yol 5 m, süre 3 s; ve o gelir."),
 ])
 def test_duzelt(girdi, beklenen):
     assert okunus.duzelt(girdi) == beklenen

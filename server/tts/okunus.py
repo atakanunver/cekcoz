@@ -98,6 +98,21 @@ def _harf(m: re.Match) -> str:
     return f"{onceki}{ad}"
 
 
+# Edge'in doğru okuduğu düz harf adları (LLM "ef iks" yazınca doğru çıkıyordu); EMA'nın "bee" biçimi yalnız şık harfinde.
+KUCUK_HARF = {"b": "be", "c": "ce", "d": "de", "f": "ef", "g": "ge", "h": "he", "j": "je", "k": "ke", "l": "el",
+              "m": "em", "n": "en", "p": "pe", "r": "re", "s": "se", "t": "te", "v": "ve", "w": "dabılyu",
+              "x": "iks", "y": "ye", "z": "ze"}
+_KUCUK_HARF_RE = re.compile(r"(?<![\wÇĞİÖŞÜçğıöşü])([bcdfghjklmnprstvwxyz])(?![\wÇĞİÖŞÜçğıöşü])")
+
+
+def _kucuk_harf(m: re.Match) -> str:
+    """Değişken harfi (x, f(x), f(b), "b'nin"): LLM okunuşla yazmazsa Edge/EMA harfi bozuyor. Rakamdan sonra gelen
+    tek harf birimdir ("5 m", "3 s"); sesli harfler ("a", "e", "o") kendi adıyla okunduğu için dokunulmaz."""
+    if re.search(r"\d\s*$", m.string[:m.start()]):
+        return m.group(0)
+    return KUCUK_HARF[m.group(1)]
+
+
 def duzelt(metin: str) -> str:
     for k in sorted(KISALTMA, key=len, reverse=True):
         metin = re.sub(r"(?<![\wÇĞİÖŞÜçğıöşü])" + re.escape(k) + r"(?![\wÇĞİÖŞÜçğıöşü])", KISALTMA[k], metin)
@@ -110,4 +125,5 @@ def duzelt(metin: str) -> str:
     metin = metin.replace("²", " kare").replace("³", " küp").replace("√", "karekök ")
     # Tek başına büyük harf (şık, nokta, kenar adı): "B şıkkı", "A ve E", "A B uzunluğu", "C)"
     metin = re.sub(r"(^|[\s(,])([A-ZÇĞİÖŞÜ])(?=\)?(?:[\s,.;:!?]|$))\)?", _harf, metin)
+    metin = _KUCUK_HARF_RE.sub(_kucuk_harf, metin)
     return re.sub(r"[ \t]{2,}", " ", metin).strip()
