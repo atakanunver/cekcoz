@@ -300,7 +300,8 @@ def test_temizlik_saklama_kurallari(client):
     sil_isaretsiz = _is_dosyalari(client)
     kal_yeni = _is_dosyalari(client, dosya_yasi_gun=1)
     cleanup_old()
-    assert not any(p.exists() for p in sil_isaretsiz)
+    assert not any(p.exists() for p in sil_isaretsiz if p.parent.name != "uploads")  # mp4/json silinir
+    assert all(p.exists() for p in sil_isaretsiz if p.parent.name == "uploads")  # ekran görüntüsü hiç silinmez
     assert all(p.exists() for p in kal_begenme + kal_begen + kal_yeni)
     assert len(client.get("/api/gecmis").json()) == 4
 

@@ -27,12 +27,13 @@ def jpeg_bytes(src: Path, max_side: int) -> bytes:
 
 def cleanup_old() -> int:
     """Saklama: geri bildirim almış işler (👍 begen ve 👎 begenme) hiç silinmez — 👎 videolar neyin yanlış
-    yapıldığını incelemek için kalır (kullanıcı kararı 2026-12-09); işaretsizler RETENTION_DAYS'ten eski olunca silinir."""
+    yapıldığını incelemek için kalır (kullanıcı kararı 2026-12-09); işaretsizler RETENTION_DAYS'ten eski olunca silinir.
+    Yüklenen ekran görüntüleri (`TEMP_DIR/uploads`) HİÇ silinmez (kullanıcı kararı 2026-12-09, test/inceleme için)."""
     s = get_settings()
     cutoff = time.time() - s.RETENTION_DAYS * 86400
     gb = db.feedback_map()
     removed = 0
-    for base in (s.OUTPUT_DIR, s.TEMP_DIR / "uploads", s.TEMP_DIR):
+    for base in (s.OUTPUT_DIR, s.TEMP_DIR):
         for p in Path(base).iterdir():
             if p == s.TEMP_DIR / "uploads":
                 continue
