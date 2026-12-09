@@ -67,8 +67,10 @@ def render_manim(solution: Solution, workdir: Path, budget: float | None = None)
     data = prepare(solution, workdir)
     n = len(data["steps"]) + 1  # adımlar + cevap; her biri ayrı süreçte paralel render edilir
     try:
+        tex = get_settings().DB_PATH.parent / "tex_onbellek"  # TEMP_DIR değil: temizlik orayı siler
+        tex.mkdir(exist_ok=True)
         parcalar = paralel.render_et(workdir / "manim_template.py", "CozumSahnesi", workdir,
-                                     list(range(1, n + 1)), deadline)
+                                     list(range(1, n + 1)), deadline, env={"TEX_ONBELLEK": str(tex)})
         with zaman.olc("mux"):
             out = paralel.birlestir(parcalar, [s["title"] for s in data["steps"]] + ["Cevap"], workdir)
             zaman.RAPOR["bolum"] = n

@@ -67,7 +67,8 @@ def test_sayi_kotu_niyetli_ifadeyi_hesaplamaz():
 @pytest.mark.parametrize("a,b,beklenen", [
     ("B) 12", "B) 12", True), ("B) 12", "12 cm (B)", True), ("B) 12", "D) 16", False),
     ("3/4", "0,75", True), ("48", "48 birimkare", True), ("60°", "x = 60°", True),
-    ("A) 36", "36", True), ("CE açıortay", "12", None)])
+    ("A) 36", "36", True), ("CE açıortay", "12", None), ("A) 52", "52 (A şıkkı)", True),
+    ("A) 52", "36 (D seçeneği)", False)])
 def test_cevap_uyumu(a, b, beklenen):
     assert dogrula.cevap_uyumu(a, b) is beklenen
 

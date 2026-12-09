@@ -382,3 +382,20 @@ def test_validate_mp4_baska_cozunurluk_reddedilir(tmp_path):
     _lavfi_mp4(p, "640x360")
     with pytest.raises(JobError):
         validate_mp4(p)
+
+
+@pytest.mark.slow
+def test_formul_onbellegi_paylasilir(fake_tts, tmp_path, monkeypatch):
+    """İlk iş formül SVG'lerini ortak önbelleğe koyar; ikinci iş LaTeX derlemeden onları kullanır."""
+    from server.config import get_settings
+    tex = get_settings().DB_PATH.parent / "tex_onbellek"
+    manim_engine.render_manim(load("matematik"), tmp_path / "w1")
+    svgler = sorted(p.name for p in tex.glob("*.svg"))
+    assert svgler and not list(tex.glob(".*"))  # yarım (geçici) dosya kalmadı
+    derlenen = []
+    gercek = sandbox.run_manim
+    monkeypatch.setattr(sandbox, "run_manim", lambda *a, **k: derlenen.append(a[2]) or gercek(*a, **k))
+    out = manim_engine.render_manim(load("matematik"), tmp_path / "w2")
+    assert sorted(p.name for p in tex.glob("*.svg")) == svgler
+    assert not any(list(Path(d).rglob("*.dvi")) + list(Path(d).rglob("Tex/*.svg")) for d in derlenen)  # hiç derleme yok
+    assert validate_mp4(out)["duration"] > 5

@@ -14,7 +14,7 @@ _ISLEM = {ast.Add: operator.add, ast.Sub: operator.sub, ast.Mult: operator.mul, 
 _AYIRICI = re.compile(r"\s*(=|≈|→|⇒)\s*")
 _BIRIM = re.compile(r"(birim\s*kare|birimkare|cm|mm|km|m|br|birim|derece|kg|g|s|sn|N|J|W|V|A|Ω|L|mL|cal|K)"
                     r"(²|³|\^?\d)?(?![\wçğıöşü])|°")
-_SIK = re.compile(r"(?:^\s*|\(\s*)([A-E])\s*\)")  # "B) 12" ya da "12 cm (B)"
+_SIK = re.compile(r"(?:^\s*|\(\s*)([A-E])\s*\)|\b([A-E])\s+(?:şıkkı|seçeneği)")  # "B) 12", "12 (B)", "52 (A şıkkı)"
 
 
 def _hesapla(dugum):
@@ -78,7 +78,7 @@ def cevap_uyumu(kalem_cevap: str, cozum_cevap: str) -> bool | None:
     """True/False: karşılaştırılabildi; None: biçimler karşılaştırılamaz."""
     a, b = _SIK.search(kalem_cevap or ""), _SIK.search(cozum_cevap or "")
     if a and b:
-        return a.group(1) == b.group(1)
+        return (a.group(1) or a.group(2)) == (b.group(1) or b.group(2))
     sa = sayi(_SIK.sub("", kalem_cevap or "").split("=")[-1])
     sb = sayi(_SIK.sub("", cozum_cevap or "").split("=")[-1])
     if sa is None or sb is None:

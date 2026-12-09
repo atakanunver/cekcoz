@@ -5,6 +5,7 @@ yazılmadan kurulur. Bölümler ayrı süreçlerde paralel render edilip motor t
 import json
 import os
 import re
+import shutil
 import textwrap
 from pathlib import Path
 
@@ -17,6 +18,33 @@ from sympy.parsing.sympy_parser import (convert_xor, implicit_multiplication_app
 from voice_service import PrecomputedService
 
 PARCA = int(os.environ.get("PARCA", "0"))
+
+
+def tex_onbellegi_kur() -> None:
+    """TEX_ONBELLEK verilmişse formül SVG'leri bölüm süreçleri ve işler arasında paylaşılır. Derleme her süreçte
+    kendi tex klasöründe yapılır (aynı anda derleyen süreçler çakışmasın); hazır SVG ortak klasöre atomik
+    (os.replace) konur, böylece yarım dosya okunmaz. Anahtar Manim'in kendi tex özeti (şablon değişince geçersiz)."""
+    ortak = os.environ.get("TEX_ONBELLEK")
+    if not ortak:
+        return
+    from manim.mobject.text import tex_mobject
+    from manim.utils import tex_file_writing as tfw
+    asil = tfw.tex_to_svg_file
+
+    def onbellekli(expression, environment=None, tex_template=None):
+        sablon = tex_template or config["tex_template"]
+        hazir = Path(ortak) / tfw.generate_tex_file(expression, environment, sablon).with_suffix(".svg").name
+        if hazir.exists():
+            return hazir
+        svg = asil(expression, environment, sablon)
+        gecici = hazir.with_name(f".{hazir.name}.{os.getpid()}")
+        shutil.copyfile(svg, gecici)
+        os.replace(gecici, hazir)
+        return svg
+    tex_mobject.tex_to_svg_file = onbellekli
+
+
+tex_onbellegi_kur()
 
 BG = "#0A1128"
 FG = WHITE
@@ -159,6 +187,8 @@ class CozumSahnesi(VoiceoverScene):
         for i, st in enumerate(steps):
             if PARCA and i + 1 > PARCA:
                 return
+            if PARCA and i + 1 < PARCA - 1:  # bu bölümün başında görünmez (bir sonraki adım siler): kurma
+                continue
             atla(self, bool(PARCA) and i + 1 < PARCA)
             new_title = fit(Text(f"{i + 1}/{n}  {st['title']}", font=FONT, font_size=52, color=ACCENT),
                             max_w=FULL_W, max_h=0.9)
