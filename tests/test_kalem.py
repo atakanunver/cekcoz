@@ -19,6 +19,7 @@ ISARETLER = [
     {"tur": "cizgi", "noktalar": [[600, 100], [600, 400]]},
     {"tur": "yaz", "nokta": [650, 250], "metin": "2k"},
     {"tur": "aci", "merkez": [800, 100], "kol1": [700, 150], "kol2": [800, 300], "metin": "60°"},
+    {"tur": "ustu_ciz", "kutu": [880, 100, 920, 250]},
 ]
 
 
@@ -74,21 +75,51 @@ def test_cevap_uyumu(a, b, beklenen):
 
 
 # ---------- kutu hizalama (P3) ----------
-def test_hizala_kelimelere_oturur_uzaktakine_dokunmaz():
+def _k(kutu, metin, satir):
+    return {"kutu": kutu, "metin": metin, "satir": (1, 1, satir)}
+
+
+def test_hizala_konumla_oturur_uzaktakine_dokunmaz():
     p = ornek_plan()
-    kelimeler = [[110, 105, 140, 300], [112, 310, 142, 490], [500, 500, 530, 600]]
+    kelimeler = [_k([110, 105, 140, 300], "ABC", 1), _k([112, 310, 142, 490], "ucgeni", 1),
+                 _k([500, 500, 530, 600], "uzak", 2)]
     assert satirlar.hizala(p, kelimeler) >= 1
     assert p["adimlar"][0]["isaretler"][0]["kutu"] == [110, 105, 142, 490]
     assert p["adimlar"][0]["isaretler"][1]["kutu"] == [200, 100, 250, 300]  # içinde kelime yok
     assert satirlar.hizala(p, None) == 0
 
 
+def test_hizala_metinle_kaymayi_duzeltir_ve_satira_boler():
+    """Modelin kutusu bir satır kaysa da metin doğru şıkkı bulur; iki satırlık üstünü çizme ikiye bölünür."""
+    kelimeler = [_k([600, 100, 620, 140], "B)", 5), _k([600, 150, 620, 300], "Despite", 5),
+                 _k([650, 100, 670, 140], "C)", 6), _k([650, 150, 670, 260], "However,", 6),
+                 _k([650, 270, 670, 330], "the", 6), _k([650, 340, 670, 450], "misuse", 6),
+                 _k([700, 100, 720, 140], "D)", 7), _k([700, 150, 720, 200], "So,", 7),
+                 _k([730, 150, 750, 300], "prescriptions.", 8)]
+    p = ornek_plan(cevap="C) However, the misuse …", cevap_kutusu=[595, 100, 625, 400])  # B satırına kaymış
+    p["adimlar"][0]["isaretler"] = [{"tur": "ustu_ciz", "kutu": [705, 100, 745, 320], "metin": "D) So, prescriptions."}]
+    satirlar.hizala(p, kelimeler)
+    assert p["cevap_kutusu"] == [650, 100, 670, 450]  # C satırı
+    assert [m["kutu"] for m in p["adimlar"][0]["isaretler"]] == [[700, 100, 720, 200], [730, 150, 750, 300]]
+
+
+def test_soru_kutusu_kesilen_siklari_kapsar():
+    """Model soru kutusunu D/E şıklarını dışarıda bırakacak kadar dar verdiyse altındaki şık satırları eklenir."""
+    kelimeler = [_k([400, 50, 420, 90], "A)", 1), _k([400, 100, 420, 200], "Yalnız", 1),
+                 _k([520, 120, 545, 160], "D)", 2), _k([520, 170, 545, 260], "I", 2), _k([520, 270, 545, 330], "ve", 2),
+                 _k([520, 400, 545, 440], "E)", 2), _k([900, 50, 930, 90], "C)", 9)]  # çok aşağıdaki: başka soru
+    p = ornek_plan(soru_kutusu=[0, 40, 430, 900])
+    satirlar.hizala(p, kelimeler)
+    assert p["soru_kutusu"] == [0, 40, 545, 900]
+
+
 def test_ocr_gercek_gorselde_kutu_doner(tmp_path):
     im = Image.new("RGB", (600, 200), "white")
     ImageDraw.Draw(im).text((40, 80), "ABC ucgeninde verilenler", fill="black", font_size=32)
     im.save(tmp_path / "s.png")
-    kutular = satirlar.oku(tmp_path / "s.png")
-    assert kutular and all(0 <= v <= 1000 for k in kutular for v in k)
+    kelimeler = satirlar.oku(tmp_path / "s.png")
+    assert kelimeler and all(0 <= v <= 1000 for k in kelimeler for v in k["kutu"])
+    assert "verilenler" in [k["metin"] for k in kelimeler] and len({k["satir"] for k in kelimeler}) == 1
 
 
 # ---------- arka plan görevleri ----------
@@ -155,7 +186,8 @@ def test_paralel_bolumler_birlesir_ve_bolum_isaretli(env, monkeypatch, tmp_path)
     d.text((40, 10), "ABC ucgeni", fill="black", font_size=24)
     im.save(gorsel)
     p = plan_mod.temizle(ornek_plan())
-    p["adimlar"].append({"baslik": "İkinci", "anlatim": "Devam.", "isaretler": [], "yazi": ["6/8 = 3/4"]})
+    p["adimlar"].append({"baslik": "İkinci", "anlatim": "Devam.", "isaretler": [],
+                         "yazi": ["6/8 = 3/4", "Açık deniz rüzgar santralleri zamanla çok para tasarrufu sağlasa da kurulum maliyeti büyüktür"]})
     monkeypatch.setattr(kalem, "bekle", lambda ad, t: p if ad == "plan" else None)
     monkeypatch.setattr(kalem, "gorsel", lambda: gorsel)
     calisan = []

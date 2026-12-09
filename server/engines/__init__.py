@@ -1,4 +1,5 @@
-"""Video motorları: Matematik/Fizik -> önce kalem yolu; Matematik/Fizik/Kimya -> Manim şablonu; diğerleri -> slayt."""
+"""Video motorları: her ders önce kalem yolu (branşa özel plan); düşerse Matematik/Fizik/Kimya -> Manim şablonu,
+diğerleri -> slayt."""
 import logging
 import time
 from pathlib import Path

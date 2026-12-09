@@ -170,7 +170,7 @@ class KalemSahnesi(Scene):
             elif tur == "satir":
                 self.kagida(deger, 40, MAVI, rt)
             elif tur == "cevap":
-                t = self.kagida("Cevap: " + deger, 48, KIRMIZI, rt, bosluk=0.3)
+                t = self.kagida("Cevap: " + deger, 48, KIRMIZI, rt, bosluk=0.3, pay=0.45)
                 cerceve = titrek(self.dikdortgen(t, 0.15), 0.006).set_stroke(KIRMIZI, 4)
                 self.kalemle(cerceve, 0.8)
         if not self.hizli:
@@ -190,6 +190,11 @@ class KalemSahnesi(Scene):
             y = dr[1] - 0.06
             xs = np.linspace(ul[0] - 0.05, dr[0] + 0.05, 9)
             return titrek([[x, y + 0.02 * (j / 8), 0] for j, x in enumerate(xs)]).set_stroke(KIRMIZI, 4)
+        if tur == "ustu_ciz":  # yanlış şıkkı eleme: yazının ortasından, hafif eğik
+            ul, dr = self.kutu(m["kutu"])
+            y = (ul[1] + dr[1]) / 2
+            xs = np.linspace(ul[0] - 0.05, dr[0] + 0.05, 9)
+            return titrek([[x, y - 0.03 + 0.06 * (j / 8), 0] for j, x in enumerate(xs)]).set_stroke(KIRMIZI, 4)
         if tur == "daire":
             ul, dr = self.kutu(m["kutu"])
             c = (ul + dr) / 2
@@ -218,15 +223,40 @@ class KalemSahnesi(Scene):
         return VGroup(yay, self.etiket_yerlestir(etiket).set_stroke(WHITE, 5, background=True))
 
     # ---------- kâğıt ----------
-    def kagida(self, metin, boyut, renk, rt, bosluk=0.18):
+    def sayfa_temizle(self):
+        # add() üst düzeydeki satırları gruba toplar; remove() tek başına alt nesneleri kaldırmaz
+        self.oynat(FadeOut(self.kagit), lambda: self.remove(self.add(self.kagit) and self.kagit), 0.4)
+        self.kagit = VGroup()
+        self.kagit_y = self.kagit_ust
+
+    def sar(self, metin, boyut, genislik):
+        """Kâğıda sığmayan satırı kelime kelime alt satırlara böler (çok uzun tek kelime küçültülür)."""
+        satirlar, cur = [], ""
+        for kelime in metin.split():
+            aday = f"{cur} {kelime}".strip()
+            if cur and Text(aday, font=EL, font_size=boyut).width > genislik:
+                satirlar.append(cur)
+                cur = kelime
+            else:
+                cur = aday
+        return satirlar + [cur]
+
+    def kagida(self, metin, boyut, renk, rt, bosluk=0.18, pay=0.0):
+        """pay: sağda ek boşluk (cevabın çerçevesi kâğıttan taşmasın)."""
+        genislik = self.kagit_gen - pay
+        satirlar = self.sar(metin, boyut, genislik)
+        if len(satirlar) > 1:  # her parça ayrı satır; kalem sırayla yazar. Çerçeve hepsini sarsın diye grup döner
+            # blok yarıda sayfa değiştirmesin (çerçeve silinen satırları da kapsıyordu): sığmıyorsa önce temizle
+            yukseklik = sum(Text(x, font=EL, font_size=boyut).height + 0.05 for x in satirlar) + bosluk
+            if self.kagit_y - yukseklik < FLOOR + 0.1:
+                self.sayfa_temizle()
+            return VGroup(*[self.kagida(parca, boyut, renk, rt / len(satirlar) + 0.1, bosluk if i == 0 else 0.05, pay)
+                            for i, parca in enumerate(satirlar)])
         t = Text(metin, font=EL, font_size=boyut, color=renk)
-        if t.width > self.kagit_gen:
-            t.scale_to_fit_width(self.kagit_gen)
+        if t.width > genislik:
+            t.scale_to_fit_width(genislik)
         if self.kagit_y - bosluk - t.height < FLOOR + 0.1:  # sayfa doldu: temizle
-            # add() üst düzeydeki satırları gruba toplar; remove() tek başına alt nesneleri kaldırmaz
-            self.oynat(FadeOut(self.kagit), lambda: self.remove(self.add(self.kagit) and self.kagit), 0.4)
-            self.kagit = VGroup()
-            self.kagit_y = self.kagit_ust
+            self.sayfa_temizle()
         t.move_to([self.kagit_sol, self.kagit_y - bosluk, 0], aligned_edge=UL)
         self.kagit_y = t.get_bottom()[1]
         self.kalemle(t, rt)

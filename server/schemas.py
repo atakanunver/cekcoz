@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Subject = Literal["Matematik", "Fizik", "Kimya", "Biyoloji", "Tarih", "Edebiyat", "Coğrafya", "Genel"]
+Subject = Literal["Matematik", "Fizik", "Kimya", "Biyoloji", "Tarih", "Edebiyat", "Türkçe", "İngilizce", "Coğrafya", "Genel"]
 VisualType = Literal["equation", "transform", "factorization", "graph", "text", "list"]
 Status = Literal["queued", "processing", "completed", "failed", "cancelled"]
 STAGES = (

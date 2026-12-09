@@ -8,9 +8,12 @@ Worker her iş için ayrı süreç açtığından modül düzeyinde tek bir iş 
 import logging
 import threading
 from pathlib import Path
+from typing import get_args
+
+from server.schemas import Subject
 
 log = logging.getLogger(__name__)
-KALEM_DERSLERI = {"Matematik", "Fizik"}
+KALEM_DERSLERI = set(get_args(Subject))  # 2026-12-09: her branş kendi kalem dinamiğiyle (plan.PROMPT)
 
 _is: dict = {}
 

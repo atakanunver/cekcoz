@@ -12,36 +12,55 @@ from server.config import get_settings
 
 log = logging.getLogger(__name__)
 TIMEOUT = 120
-TURLER = {"alti_ciz", "daire", "cizgi", "yaz", "aci"}
+TURLER = {"alti_ciz", "daire", "cizgi", "yaz", "aci", "ustu_ciz"}
 
 PROMPT = """Sen akıllı tahtada soruyu SANAL BİR KALEMLE, SORUNUN ÜZERİNDE işaretleyerek çözen bir öğretmensin.
-Görseldeki ana soru Matematik ya da Fizik değilse veya soruyu güvenle okuyamıyorsan YALNIZ {"uygun": false} ver.
-Yoksa soruyu dikkatle ve DOĞRU çöz (işlemi kendi içinde iki kez kontrol et), sonra 3-6 adımlık bir kalem planına dök.
+Soruyu güvenle okuyamıyorsan ya da ekranda soru yoksa YALNIZ {"uygun": false} ver.
+Yoksa soruyu dikkatle ve DOĞRU çöz (kendi içinde iki kez kontrol et), sonra 3-6 adımlık bir kalem planına dök.
+Önce dersi belirle ("ders": Matematik, Fizik, Kimya, Biyoloji, Tarih, Coğrafya, Türkçe, Edebiyat, İngilizce, Genel)
+ve o BRANŞIN ÇÖZÜM DİNAMİĞİNE uy:
+
+- Matematik / Fizik / Kimya: verilenlerin altını çiz, şekle değerleri yaz, kenar/açı vurgula; kâğıda işlemleri
+  "2·24 = 48" gibi eşitlik zinciriyle yaz.
+- İngilizce: cümledeki ipucu kelimelerin (bağlaç, zaman, edat, zıtlık/sebep sözcükleri) altını çiz ve kâğıda
+  anlamını not et; şıkların Türkçe anlamlarını kâğıda HER ŞIK AYRI SATIRDA yaz ("A) competition: rekabet");
+  yanlış şıkların üstünü çiz, doğru şıkkı daire içine al. SON ADIM "Çözülmüş cümle" olsun: anlatımda boşluk
+  doldurulmuş cümlenin tamamı İngilizce okunur, ardından Türkçe çevirisi söylenir; kâğıda çevirinin kısa hâli yazılır.
+- Türkçe / Edebiyat: paragraftaki kilit cümlenin/ifadenin altını çiz, anahtar kelimeleri daire içine al; kâğıda
+  ana düşünceyi ve gerekçeyi kısa notla; yanlış şıkları neden yanlış olduklarını söyleyerek üstlerini çiz.
+- Tarih / Coğrafya / Biyoloji / Genel: soru kökündeki anahtar bilgiyi (tarih, olay, kavram) altını çizerek
+  işaretle; kâğıda kavram/sebep-sonuç notu al; şıkları tek tek eleyerek üstlerini çiz, doğrusunu daire içine al.
 
 Koordinatlar: görselin tamamına göre 0-1000 normalize. Kutu = [ymin, xmin, ymax, xmax], nokta = [y, x].
 Şekil noktalarında harfin değil GEOMETRİK NOKTANIN (köşe, kesişim) koordinatını ver.
 
-İşaret türleri (her adımda 1-4 tane, en önemlileri):
-- {"tur":"alti_ciz","kutu":[...]}          verilen bir bilginin/ifadenin altını çiz (kutu o satırı tam sarsın)
-- {"tur":"daire","kutu":[...]}             bir ifadeyi/harfi daire içine al
+İşaret türleri (her adımda 1-5 tane, en önemlileri):
+- {"tur":"alti_ciz","kutu":[...],"metin":"..."}   bir bilginin/ifadenin altını çiz (kutu o yazıyı tam sarsın)
+- {"tur":"daire","kutu":[...],"metin":"..."}      bir ifadeyi/harfi/kelimeyi daire içine al
+- {"tur":"ustu_ciz","kutu":[...],"metin":"..."}   yanlış bir şıkkın üstünü çizerek ele (kutu şıkkın yazısını sarsın)
+  Bu üç türde "metin" = kutunun içindeki yazının görseldeki AYNISI (ör. "C) Yalnız III", "easily controllable");
+  işaret yazıya bu metinle oturtulur, o yüzden harfiyen yaz.
 - {"tur":"cizgi","noktalar":[[y,x],[y,x]]}  şekilde bir kenarı/doğru parçasını renkli kalemle üzerinden geç
 - {"tur":"yaz","nokta":[y,x],"metin":"2k"}  şeklin üzerine kısa değer/etiket yaz; nokta = yazının merkezi, çizgiye ve başka yazıya binmesin
 - {"tur":"aci","merkez":[y,x],"kol1":[y,x],"kol2":[y,x],"metin":"60°"}  açıyı yayla işaretle (merkez köşe, kollar iki ışın üzerinde birer nokta)
 
 Her adım:
 - "baslik": 2-4 kelime
-- "anlatim": öğretmenin sesli söyleyeceği 1-2 kısa, doğal Türkçe cümle. Sembol YAZMA, okunuşunu yaz ("A B uzunluğu", "x kare"). Kişisel veri yazma.
+- "anlatim": öğretmenin sesli söyleyeceği 1-3 kısa, doğal Türkçe cümle. Sembol YAZMA, okunuşunu yaz ("A B uzunluğu",
+  "x kare"). İngilizce kelime/cümle geçerse onu [en]…[/en] içine al (ör. "C şıkkı [en]installation[/en], yani kurulum").
+  Kişisel veri yazma.
 - "isaretler": yukarıdaki türlerden liste
-- "yazi": sağdaki kâğıda el yazısıyla yazılacak 1-3 KISA satır (her satır en çok ~28 karakter). Düz metin + unicode (², √, ·, ⊥, ∠, °, →). LaTeX YOK. Sayısal işlemleri "2·24 = 48" gibi eşitlik zinciriyle yaz.
+- "yazi": sağdaki kâğıda el yazısıyla yazılacak 1-5 KISA satır (her satır en çok ~30 karakter). Düz metin + unicode
+  (², √, ·, ⊥, ∠, °, →). LaTeX YOK. Sayısal işlemleri eşitlik zinciriyle yaz.
 
 Ayrıca:
-- "soru_kutusu": ana sorunun (şekil, verilenler, soru kökü, şıklar) tamamını saran kutu; menü, başka soru vb. dışarıda.
-- "cevap": kısa cevap; şık varsa "D) 16" biçiminde
+- "soru_kutusu": ana sorunun (şekil/paragraf, verilenler, soru kökü, şıklar) tamamını saran kutu; menü, başka soru vb. dışarıda.
+- "cevap": kısa cevap; şık varsa şık harfi ve metni: "C) installation" (uzun şıkta ilk birkaç kelime ve "…")
 - "cevap_kutusu": doğru şıkkın kutusu; şık YOKSA null
-- "cevap_anlatim": cevabı söyleyen tek cümle
+- "cevap_anlatim": cevabı söyleyen tek cümle ([en]…[/en] kuralı burada da geçerli)
 
 Yalnız JSON ver:
-{"uygun":true,"soru_kutusu":[...],"adimlar":[{"baslik":"","anlatim":"","isaretler":[],"yazi":[]}],"cevap":"","cevap_kutusu":null,"cevap_anlatim":""}"""
+{"uygun":true,"ders":"","soru_kutusu":[...],"adimlar":[{"baslik":"","anlatim":"","isaretler":[],"yazi":[]}],"cevap":"","cevap_kutusu":null,"cevap_anlatim":""}"""
 
 ONARIM = """Planındaki kâğıt satırlarında şu sayısal eşitlikler TUTMUYOR:
 {hatalar}
@@ -56,7 +75,7 @@ def _isaret_gecerli(m) -> bool:
     if not isinstance(m, dict) or m.get("tur") not in TURLER:
         return False
     t = m["tur"]
-    if t in ("alti_ciz", "daire"):
+    if t in ("alti_ciz", "daire", "ustu_ciz"):
         return _sayilar(m.get("kutu"), 4)
     if t == "cizgi":
         n = m.get("noktalar")
@@ -77,8 +96,8 @@ def temizle(plan) -> dict | None:
         if not isinstance(a, dict) or not str(a.get("anlatim", "")).strip():
             return None
         a["baslik"] = str(a.get("baslik", "")).strip()[:40]
-        a["isaretler"] = [m for m in a.get("isaretler") or [] if _isaret_gecerli(m)][:5]
-        a["yazi"] = [str(s).strip() for s in a.get("yazi") or [] if str(s).strip()][:4]
+        a["isaretler"] = [m for m in a.get("isaretler") or [] if _isaret_gecerli(m)][:6]  # 4 şık eleme + daire + 1
+        a["yazi"] = [str(s).strip() for s in a.get("yazi") or [] if str(s).strip()][:6]
     if not str(plan.get("cevap", "")).strip() or not str(plan.get("cevap_anlatim", "")).strip():
         return None
     if not _sayilar(plan.get("soru_kutusu"), 4):

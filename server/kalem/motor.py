@@ -50,8 +50,10 @@ def _plan_hazirla(solution: Solution, son: float) -> dict:
         uyum = dogrula.cevap_uyumu(plan["cevap"], solution.final_answer)
         if uyum is False and solution.verification.verified:
             raise KalemYok("onarılan plan doğrulanan çözümle uyuşmuyor")
-    # iki bağımsız çözüm aynı cevabı verdiyse ya da SymPy doğruladıysa "doğrulandı" sayılır
-    plan["_dogrulandi"] = bool(solution.verification.verified or uyum is True)
+    # iki bağımsız çözüm aynı cevabı verdiyse ya da SymPy doğruladıysa "doğrulandı" sayılır; sözel derste
+    # karşılaştırılamıyorsa uyarı gösterilmez (SymPy zaten doğrulayamaz), çelişiyorsa gösterilir
+    sayisal = solution.subject in ("Matematik", "Fizik", "Kimya")
+    plan["_dogrulandi"] = bool(solution.verification.verified or uyum is True or (uyum is None and not sayisal))
     return plan
 
 
