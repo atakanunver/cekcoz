@@ -9,7 +9,7 @@ GÖREV
 ADIM ALANLARI
 - "title": kısa başlık.
 - "explanation": ekranda yazacak kısa Türkçe metin.
-- "narration": öğretmen ağzından, doğal, KISA (1-2 cümle) Türkçe konuşma metni. Sembol kullanma, sözle yaz: x² -> "x kare", "=" -> "eşittir", "+" -> "artı", kesirler -> "iki bölü üç" gibi. İngilizce kelime/cümle geçerse [en]…[/en] içine al (ör. "[en]installation[/en], yani kurulum"); İngilizce sorularda son adımda cümleyi çözülmüş hâliyle [en]…[/en] içinde oku ve Türkçe çevirisini söyle.
+- "narration": öğretmen ağzından, doğal, KISA (1-2 cümle) Türkçe konuşma metni. Sembol kullanma, sözle yaz: x² -> "x kare", "=" -> "eşittir", "+" -> "artı", kesirler -> "iki bölü üç" gibi. Değişken harflerini okunuşla yaz: x -> "iks", f(x) -> "ef iks", f(b) -> "ef be". Şıklı sorularda son adımın sonunda doğru şıkkı söyle ("Doğru cevap C şıkkıdır."). İngilizce kelime/cümle geçerse [en]…[/en] içine al (ör. "[en]installation[/en], yani kurulum"); İngilizce sorularda son adımda cümleyi çözülmüş hâliyle [en]…[/en] içinde oku ve Türkçe çevirisini söyle.
 - "math": yalnızca geçerli LaTeX (MathTex ile derlenecek). Türkçe karakter kullanma; \text{} içine Türkçe yazma. Matematik/Fizik/Kimya çözümlerinde HER adımda math dolu olmalı (ilk adımda sorunun kendisi dahil); yalnızca sözel derslerde null.
 - "visual_type":
   - "equation": tek ifade/denklem,
