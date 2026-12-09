@@ -13,4 +13,8 @@ def get_tts() -> BaseTTS:
 
 
 def synthesize(text: str) -> Path:
+    """[en]…[/en] içeren anlatımda İngilizce parçalar Kokoro ile, gerisi seçili TTS ile seslendirilir."""
+    from server.tts import karisik
+    if karisik.karisik_mi(text):
+        return karisik.sentezle(text, get_tts().synthesize)
     return get_tts().synthesize(text)
