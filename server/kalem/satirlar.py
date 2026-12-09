@@ -11,6 +11,7 @@ import csv
 import difflib
 import io
 import re
+import statistics
 import subprocess
 import tempfile
 from pathlib import Path
@@ -123,6 +124,37 @@ def _siklari_kapsa(plan: dict, kelimeler: list[dict]) -> None:
         plan["soru_kutusu"] = [y0, x0, max(y1, *(k["kutu"][2] for k in kelimeler if k["satir"] in siklar)), x1]
 
 
+SIK_ETIKET = re.compile(r"^\(?([A-E])\)")
+SIRA_PAYI = 25  # etiketler bu kadar (0-1000) içinde aynı satırda/sütunda sayılır
+
+
+def _eksik_sik_konumu(harf: str, kelimeler: list[dict]) -> list[float] | None:
+    """OCR cevap şıkkının etiketini ("A)") okuyamadıysa (kenarda/kesik) diğer etiketlerden yeri bulunur:
+    şıklar bir satırda yan yana (ya da bir sütunda alt alta) eşit aralıklıdır; sıra numarasına doğrusal oturtulur.
+    Etiket OCR'da varsa ya da yeterli komşu etiket yoksa None (model kutusu/metin yolu kullanılır)."""
+    etiket = {}
+    for k in kelimeler:
+        m = SIK_ETIKET.match(k["metin"])
+        if m:
+            etiket.setdefault(m.group(1), k["kutu"])
+    if harf in etiket or len(etiket) < 2:
+        return None
+    sira = {h: "ABCDE".index(h) for h in etiket}
+    ymin, xmin, ymax, xmax = (statistics.median(b[i] for b in etiket.values()) for i in range(4))
+    gen = max(xmax - xmin, 60)  # etiket + kısa cevap metni
+    yuk = ymax - ymin
+    n = "ABCDE".index(harf)
+    if max(b[0] for b in etiket.values()) - min(b[0] for b in etiket.values()) <= SIRA_PAYI:  # yan yana
+        egim, kesen = statistics.linear_regression([sira[h] for h in etiket], [b[1] for b in etiket.values()])
+        x = egim * n + kesen
+        return [ymin, x, ymax, x + gen]
+    if max(b[1] for b in etiket.values()) - min(b[1] for b in etiket.values()) <= SIRA_PAYI:  # alt alta
+        egim, kesen = statistics.linear_regression([sira[h] for h in etiket], [b[0] for b in etiket.values()])
+        y = egim * n + kesen
+        return [y, xmin, y + yuk, xmax]
+    return None
+
+
 def hizala(plan: dict, kelimeler: list[dict] | None) -> int:
     """alti_ciz/daire/ustu_ciz kutularını ve cevap kutusunu yerinde oturtur; değişen işaret sayısını döner."""
     if not kelimeler:
@@ -141,7 +173,9 @@ def hizala(plan: dict, kelimeler: list[dict] | None) -> int:
         a["isaretler"] = yeni
     if plan.get("cevap_kutusu"):
         cevap = re.sub(r"\s*…\s*$", "", str(plan.get("cevap", "")))
-        m = _oturt({"tur": "daire", "kutu": plan["cevap_kutusu"], "metin": cevap}, kelimeler)[0]
+        harf = re.match(r"\s*([A-E])\s*\)", cevap)
+        eksik = _eksik_sik_konumu(harf.group(1), kelimeler) if harf else None
+        m = {"kutu": eksik} if eksik else _oturt({"tur": "daire", "kutu": plan["cevap_kutusu"], "metin": cevap}, kelimeler)[0]
         degisen += m["kutu"] != plan["cevap_kutusu"]
         plan["cevap_kutusu"] = m["kutu"]
     return degisen

@@ -103,6 +103,27 @@ def test_hizala_metinle_kaymayi_duzeltir_ve_satira_boler():
     assert [m["kutu"] for m in p["adimlar"][0]["isaretler"]] == [[700, 100, 720, 200], [730, 150, 750, 300]]
 
 
+def test_cevap_siki_etiketi_okunamazsa_komsulardan_bulunur():
+    """Gerçek vaka (2026-12-09): "A)" kenarda OCR'a girmedi, modelin kutusu satırın ~50 birim üstünde kaldı."""
+    kelimeler = [_k([817, 347, 865, 408], "B)5", 3), _k([817, 528, 865, 590], "C)6", 3),
+                 _k([817, 713, 865, 774], "D)7", 3), _k([817, 895, 865, 956], "E)8", 3),
+                 _k([703, 165, 744, 290], "izlenme", 2)]
+    p = ornek_plan(cevap="A) 4", cevap_kutusu=[765, 340, 805, 395])
+    satirlar.hizala(p, kelimeler)
+    y0, x0, y1, x1 = p["cevap_kutusu"]
+    assert (y0, y1) == (817, 865) and 150 < x0 < 180 and x1 - x0 >= 60  # B'den bir aralık solda, satırın üzerinde
+    # etiket OCR'da varsa komşulardan tahmin edilmez (metin yolu)
+    k2 = kelimeler + [_k([817, 160, 865, 225], "A)4", 3)]
+    p = ornek_plan(cevap="A) 4", cevap_kutusu=[765, 340, 805, 395])
+    satirlar.hizala(p, k2)
+    assert p["cevap_kutusu"][1] < 200
+    # alt alta şıklar
+    dikey = [_k([600, 100, 620, 300], "B) x", 1), _k([650, 100, 670, 300], "C) y", 2), _k([700, 100, 720, 300], "D) z", 3)]
+    p = ornek_plan(cevap="A) w", cevap_kutusu=[500, 100, 530, 300])
+    satirlar.hizala(p, dikey)
+    assert round(p["cevap_kutusu"][0]) == 550
+
+
 def test_soru_kutusu_kesilen_siklari_kapsar():
     """Model soru kutusunu D/E şıklarını dışarıda bırakacak kadar dar verdiyse altındaki şık satırları eklenir."""
     kelimeler = [_k([400, 50, 420, 90], "A)", 1), _k([400, 100, 420, 200], "Yalnız", 1),
