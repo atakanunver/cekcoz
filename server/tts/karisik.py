@@ -1,7 +1,7 @@
 """Karışık dilli anlatım: [en]…[/en] arası İngilizce (Kokoro, Farabi CPU'sunda), gerisi Türkçe (EMA).
 
 EMA Türkçe bir model; İngilizce alıntıları Türkçe harf okunuşuyla bozuyordu (öğretmen geri bildirimi 2026-12-09).
-Kokoro (kokoro-onnx, Apache-2.0, ses `bf_emma`) ölçüm: model yükleme 0,7 sn, 10 sn ses ~2,2 sn, ~650 MB RAM.
+Kokoro (kokoro-onnx, Apache-2.0, ses `am_michael`, hız 0.8) ölçüm: model yükleme 0,7 sn, 10 sn ses ~2,2 sn, ~650 MB RAM.
 Model dosyaları repo dışında: `<DB_PATH klasörü>/modeller/kokoro/{kokoro-v1.0.onnx,voices-v1.0.bin}`.
 Model yoksa ya da hata verirse anlatım işaretsiz hâliyle EMA'ya gider (video düşmez).
 """
@@ -20,7 +20,7 @@ from server.utils import zaman
 
 log = logging.getLogger(__name__)
 EN_RE = re.compile(r"\[en\](.*?)\[/en\]", re.DOTALL | re.IGNORECASE)
-SES, HIZ, DIL = "bf_emma", 0.9, "en-gb"
+SES, HIZ, DIL = "am_michael", 0.8, "en-us"  # Amerikan erkek, lise düzeyi için yavaş (kullanıcı 2026-12-09)
 SR = 48000  # EMA ile aynı: mono, 16 bit, 48 kHz
 ARA_SN = 0.2
 _model = None

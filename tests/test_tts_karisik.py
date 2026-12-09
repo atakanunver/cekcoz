@@ -44,7 +44,7 @@ def test_birlestirme_ve_onbellek(env, tmp_path, monkeypatch):
 
     class SahteKokoro:
         def create(self, metin, voice, speed, lang):
-            assert (voice, lang) == ("bf_emma", "en-gb")
+            assert (voice, speed, lang) == ("am_michael", 0.8, "en-us")
             return np.sin(np.arange(24000 * 2) / 5).astype("float32") * 0.3, 24000  # 2 sn, 24 kHz
 
     monkeypatch.setattr(karisik, "_kokoro", lambda: SahteKokoro())
