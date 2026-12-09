@@ -3,7 +3,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 
 from server import database as db
-from server.api import health, jobs, videos
+from server.api import health, jobs, rapor, videos
 from server.utils.logging import setup_logging
 
 
@@ -15,5 +15,5 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="cekcoz", lifespan=lifespan)
-for r in (jobs.router, videos.router, health.router):
+for r in (jobs.router, rapor.router, videos.router, health.router):
     app.include_router(r)
