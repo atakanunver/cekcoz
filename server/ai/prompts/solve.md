@@ -19,7 +19,7 @@ ADIM ALANLARI
   - "text" / "list": sözel anlatım (list: madde madde).
 
 DİĞER ALANLAR
-- "final_answer": kısa ve net.
+- "final_answer": kısa ve net. Şıklı sorularda şık harfi ve şıkkın metni birlikte: "C) installation"; şık uzunsa ilk birkaç kelimesi ve "…" ("C) However, the misuse …"). Yalnız harf yazma.
 - "sympy_check": sayısal/cebirsel sorularda doldur: "expr" sympy sözdizimiyle, sağ taraf 0 olacak biçimde (ör. "x**2-5*x+6"), "variable" (ör. "x"), "expected" kökler/değerler string listesi (ör. ["2","3"]). Denklem değilse veya kontrol edilemiyorsa null.
 - "confidence": 0-1 arası, dürüst ol.
 - "verification": ALANI HİÇ YAZMA.

@@ -91,28 +91,48 @@ def test_slayt_soru_gorseli_sag_yarida(fake_tts, tmp_path):
     assert not any(kart.getpixel((x, 300))[0] > 240 and kart.getpixel((x, 300))[1] < 15 for x in range(960))  # sol yarıda yok
 
 
-def test_slayt_uzun_baslik_kucultulmez_soru_uzerine_tasar(fake_tts, tmp_path):
-    from PIL import Image, ImageDraw
+def _sari_x(kart, y0, y1):
+    """Kartta (y0..y1 bandında) sarı (ACCENT) piksellerin x'leri."""
+    return [x for y in range(y0, y1, 2) for x in range(0, kart.width, 2) if kart.getpixel((x, y)) == (255, 214, 10)]
+
+
+def test_slayt_uzun_baslik_sol_sutunda_kalir_soruya_tasmaz(fake_tts, tmp_path):
+    """Öğretmen geri bildirimi (2026-12-09): "1/4 Şıkların Değerlendirilmesi" soru görselinin üstüne taşıyordu."""
+    from PIL import Image
     w = tmp_path / "w"
     w.mkdir()
-    Image.new("RGB", (700, 1000), "#FF0000").save(w / "soru.jpg")
+    Image.new("RGB", (700, 1000), "#FF0000").save(w / "soru.jpg")  # dikey görsel: sağ yarı
     sol = load("tarih")
-    sol.steps[0].title = "Kenar uzunlukları arasındaki ilişkiyi kurma"
-    sol.steps[1].title = "Kısa"
+    sol.steps[0].title = "Şıkların Değerlendirilmesi ve Doğru Seçeneğin Belirlenmesi"
     slide_engine.render_slides(sol, w)
+    kart = Image.open(w / "cards" / "card_0.png")
+    sari = _sari_x(kart, 120, 400)
+    assert sari and max(sari) < slide_engine.W // 2  # başlık sol yarıda
+    assert kart.getpixel((1400, 200))[0] > 240 and kart.getpixel((1400, 200))[1] < 15  # soru görseli örtülmedi
+
+
+def test_slayt_siklar_alt_alta(fake_tts, tmp_path):
+    """" | " ile birleştirilmiş şıklar her biri ayrı satıra yazılır."""
+    from PIL import Image, ImageDraw
+    sol = load("tarih")
+    sol.steps[1].explanation = "A) competition: rekabet | B) approximation: yaklaşık değer | C) installation: kurulum"
     d = ImageDraw.Draw(Image.new("RGB", (1, 1)))
-    f68 = slide_engine._font(True, 68)
-    sol_genislik = slide_engine.W // 2 - slide_engine.SORU_KENAR - (slide_engine.SORU_KENAR + 20)
-    assert d.textlength("1/%d  %s" % (len(sol.steps), sol.steps[0].title), font=f68) > sol_genislik  # sol yarıyı aşar
-    # taşan başlık kısa başlıkla aynı punto (68): iki kartta ilk karakterin ("1"/"2") yüksekliği eşit
-    def sari_yukseklik(i):
-        k = Image.open(w / "cards" / f"card_{i}.png").crop((0, 140, 95, 240))
-        ys = [y for y in range(k.height) for x in range(k.width) if k.getpixel((x, y)) == (255, 214, 10)]
-        return max(ys) - min(ys)
-    assert abs(sari_yukseklik(0) - sari_yukseklik(1)) <= 4
-    k0 = Image.open(w / "cards" / "card_0.png")
-    assert k0.getpixel((1300, 160))[0] < 80 and k0.getpixel((1300, 160))[1] < 80  # kırmızı resmin üstünde koyu kutu
-    assert k0.getpixel((1300, 400))[0] > 240  # kutunun dışında resim aynen
+    satirlar = slide_engine.wrap(d, slide_engine.satirlara_bol(sol.steps[1].explanation), slide_engine._font(False, 50), 1600)
+    assert satirlar == ["A) competition: rekabet", "B) approximation: yaklaşık değer", "C) installation: kurulum"]
+
+
+def test_slayt_genis_soru_ustte_tam_genislikte(fake_tts, tmp_path):
+    """Geniş/kısa soru görseli (İngilizce kelime sorusu) sağ yarıda küçük kalmaz: üstte tam genişlik, çözüm altta."""
+    from PIL import Image
+    w = tmp_path / "w"
+    w.mkdir()
+    Image.new("RGB", (1200, 300), "#FF0000").save(w / "soru.jpg")
+    slide_engine.render_slides(load("tarih"), w)
+    kart = Image.open(w / "cards" / "card_0.png")
+    kirmizi_x = [x for x in range(0, kart.width, 4) if kart.getpixel((x, 250))[0] > 240 and kart.getpixel((x, 250))[1] < 15]
+    assert kirmizi_x and min(kirmizi_x) < 400 and max(kirmizi_x) > 1500  # tam genişliğe yakın
+    sari = [y for y in range(0, slide_engine.SAFE_H, 2) for x in range(100, 900, 4) if kart.getpixel((x, y)) == (255, 214, 10)]
+    assert sari and min(sari) > 400  # başlık görselin altında
 
 
 def test_slayt_soru_gorseli_yoksa_eski_duzen(fake_tts, tmp_path):

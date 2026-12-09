@@ -58,16 +58,29 @@ def wrap(draw, text: str, font, max_w: int) -> list[str]:
     return lines
 
 
+SAYISAL = {"Matematik", "Fizik", "Kimya"}  # SymPy yalnız bunlarda doğrulayabilir; sözelde uyarı gösterilmez
+GENIS_ORAN = 1.6  # en/boy bundan büyük soru görseli üstte tam genişlikte, çözüm altında
+UST_GORSEL_H = int(SAFE_H * 0.34)  # kalan yükseklikte 5 şık ~42 puntoyla sığsın
+
+
 def soru_gorseli(path: Path) -> Image.Image | None:
-    """workdir/soru.jpg -> beyaz çerçeveli, sağ yarıya sığan en büyük görsel; yoksa/okunamazsa None."""
+    """workdir/soru.jpg (ham RGB) ya da yoksa/okunamazsa None."""
     try:
         with Image.open(path) as im:
-            im = im.convert("RGB")
-        k = min((SORU_BOX[0] - 6) / im.width, (SORU_BOX[1] - 6) / im.height)
-        im = im.resize((max(1, int(im.width * k)), max(1, int(im.height * k))), Image.LANCZOS)
-        return ImageOps.expand(im, border=3, fill="white")
+            return im.convert("RGB")
     except (OSError, ValueError):
         return None
+
+
+def _olcekle(im: Image.Image, kutu_w: int, kutu_h: int) -> Image.Image:
+    k = min((kutu_w - 6) / im.width, (kutu_h - 6) / im.height)
+    im = im.resize((max(1, int(im.width * k)), max(1, int(im.height * k))), Image.LANCZOS)
+    return ImageOps.expand(im, border=3, fill="white")
+
+
+def satirlara_bol(metin: str) -> str:
+    """" | " ile tek satıra dizilmiş öğeleri (şıklar, maddeler) alt alta yazılacak satırlara böler."""
+    return "\n".join(p.strip() for p in re.split(r"\s*\|\s*|\n", metin) if p.strip())
 
 
 def fit_block(draw, text: str, bold: bool, size: int, min_size: int, max_w: int, max_h: int, single: bool = False):
@@ -95,52 +108,39 @@ def draw_block(draw, y: int, text: str, color: str, bold: bool, size: int, min_s
     return y
 
 
-def draw_wide(img, d, y: int, text: str, color: str, size: int, min_size: int, left: int, col_right: int,
-              full_right: int) -> int:
-    """Soru görselli kartta tek satır başlık/denklem: sol sütuna sığmazsa soru görselinin üstüne taşar
-    (koyu yarı saydam kutu üstünde); ancak tam genişliğe de sığmazsa küçülür."""
-    text = " ".join(text.split())
-    while size > min_size and d.textlength(text, font=_font(True, size)) > full_right - left:
-        size -= 2
-    font = _font(True, size)
-    w = d.textlength(text, font=font)
-    if w > col_right - left:
-        box = (left - 12, y - 6, min(int(left + w) + 12, W), y + int(size * 1.3))
-        img.paste(BG, box, Image.new("L", (box[2] - box[0], box[3] - box[1]), 217))  # ~%85 opak
-    d.text((left, y), text, font=font, fill=color)
-    return y + int(size * 1.3)
-
-
 def make_card(path: Path, solution: Solution, idx: int | None, verified: bool, soru: Image.Image | None = None) -> None:
-    """idx None -> son cevap kartı. soru: sağ yarıya konan soru görseli; çözüm sol yarıda."""
+    """idx None -> son cevap kartı. Yerleşim: soru yoksa tam genişlik; geniş/kısa soru üstte tam genişlik +
+    çözüm altında; diğerleri soru sağ yarıda, çözüm sol yarıda. Hiçbir metin soru görselinin üstüne taşmaz."""
     img = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(img)
     n = len(solution.steps)
-    left, right = MARGIN, W - MARGIN
-    if soru is not None:
+    left, right, ust = MARGIN, W - MARGIN, 110
+    if soru is not None and soru.width / soru.height >= GENIS_ORAN:
+        g = _olcekle(soru, W - 2 * MARGIN, UST_GORSEL_H)
+        img.paste(g, ((W - g.width) // 2, 110))
+        ust = 110 + g.height + 30
+    elif soru is not None:
+        g = _olcekle(soru, *SORU_BOX)
+        img.paste(g, (W // 2 + (W // 2 - g.width) // 2, SORU_KENAR))
         left, right = SORU_KENAR + 20, W // 2 - SORU_KENAR
-        img.paste(soru, (W // 2 + (W // 2 - soru.width) // 2, SORU_KENAR))
     draw_block(d, 40, f"{solution.subject} · {solution.topic}", MUTED, False, 34, 24, 50, right=right, left=left)
     d.line([(left, 100), (right, 100)], fill=MUTED, width=2)
+    if not verified and solution.subject in SAYISAL:
+        d.text((left, 108), "Doğrulanmadı — öğretmen kontrolü önerilir", font=_font(False, 26), fill=WARN)
+        ust = max(ust, 150)
+    else:
+        ust = max(ust, 130)
     if idx is None:
-        y = draw_block(d, 260, "Cevap", FG, True, 64, 64, 90, center=True, right=right, left=left)
-        draw_block(d, y + 40, solution.final_answer, ACCENT, True, 96, 40, SAFE_H - y - 60, center=True,
-                   right=right, left=left, single=soru is not None)
+        y = draw_block(d, ust + 40, "Cevap", FG, True, 56, 40, 80, center=True, right=right, left=left)
+        draw_block(d, y + 30, satirlara_bol(solution.final_answer), ACCENT, True, 80, 36, SAFE_H - y - 50,
+                   center=True, right=right, left=left)
     else:
         st = solution.steps[idx]
-        full = W - SORU_KENAR
-        if soru is not None:
-            y = draw_wide(img, d, 150, f"{idx + 1}/{n}  {st.title}", ACCENT, 68, 40, left, right, full)
-        else:
-            y = draw_block(d, 150, f"{idx + 1}/{n}  {st.title}", ACCENT, True, 68, 40, 160, right=right, left=left)
-        y += 30
-        if st.math and soru is not None:
-            y = draw_wide(img, d, y, plain_math(st.math), FG, 80, 36, left, right, full) + 30
-        elif st.math:
-            y = draw_block(d, y, plain_math(st.math), FG, True, 80, 36, 280, right=right, left=left) + 30
-        draw_block(d, y, st.explanation, FG, False, 50, 28, SAFE_H - y - 20, right=right, left=left)
-    if not verified:  # sol üstte, ayraç çizgisinin altında
-        d.text((left, 108), "Doğrulanmadı — öğretmen kontrolü önerilir", font=_font(False, 26), fill=WARN)
+        y = draw_block(d, ust, f"Adım {idx + 1}/{n}", MUTED, False, 30, 30, 40, right=right, left=left)
+        y = draw_block(d, y + 4, st.title, ACCENT, True, 50, 32, 140, right=right, left=left) + 24
+        if st.math:
+            y = draw_block(d, y, plain_math(st.math), FG, True, 64, 30, 220, right=right, left=left) + 24
+        draw_block(d, y, satirlara_bol(st.explanation), FG, False, 46, 26, SAFE_H - y - 20, right=right, left=left)
     img.save(path)
 
 
