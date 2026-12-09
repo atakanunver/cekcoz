@@ -33,6 +33,8 @@ class Settings:
     TTS_ENGINE: str
     TTS_URL: str
     TTS_SPEED: float
+    GOOGLE_TTS_KEY: str
+    GOOGLE_TTS_LIMIT_DK: int
     MAX_WORKERS: int
     MAX_RENDER_RETRIES: int
     JOB_TIMEOUT: int
@@ -65,6 +67,8 @@ def get_settings() -> Settings:
         TTS_ENGINE=get("TTS_ENGINE", "ema"),
         TTS_URL=get("TTS_URL", "http://localhost:8122"),
         TTS_SPEED=float(get("TTS_SPEED", "0.85")),
+        GOOGLE_TTS_KEY=get("GOOGLE_TTS_KEY", ""),
+        GOOGLE_TTS_LIMIT_DK=int(get("GOOGLE_TTS_LIMIT_DK", "59")),
         MAX_WORKERS=int(get("MAX_WORKERS", "1")),
         MAX_RENDER_RETRIES=int(get("MAX_RENDER_RETRIES", "2")),
         JOB_TIMEOUT=int(get("JOB_TIMEOUT", "300")),
