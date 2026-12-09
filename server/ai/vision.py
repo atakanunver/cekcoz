@@ -3,6 +3,7 @@ import base64
 import io
 import json
 import logging
+import random
 import re
 import time
 from pathlib import Path
@@ -21,6 +22,8 @@ BUSY_MSG = "Şu an çözüm servisi meşgul, biraz sonra tekrar deneyin."
 TIMEOUT = 90
 MAX_SIDE = 2048
 _FALLBACK_STATUS = {403, 404, 408, 429}
+GOOGLE_PREFIX = "google/"  # VISION_MODELS'te "google/<model>": doğrudan Google OpenAI uyumlu uç nokta, GEMINI_API_KEYS'ten rastgele anahtar
+GOOGLE_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 
 
 class _NextModel(Exception):
@@ -53,7 +56,13 @@ def _parse(text: str) -> Solution:
 def _chat(client: httpx.Client, model: str, messages: list[dict]) -> str:
     s = get_settings()
     url = s.LLM_BASE_URL.rstrip("/") + "/chat/completions"
-    headers = {"Authorization": f"Bearer {s.LLM_API_KEY}"}
+    key = s.LLM_API_KEY
+    if model.startswith(GOOGLE_PREFIX):
+        anahtarlar = [k.strip() for k in s.GEMINI_API_KEYS.split(",") if k.strip()]
+        if not anahtarlar:
+            raise _NextModel("GEMINI_API_KEYS boş")
+        url, key, model = GOOGLE_URL, random.choice(anahtarlar), model[len(GOOGLE_PREFIX):]
+    headers = {"Authorization": f"Bearer {key}"}
     body = {"model": model, "messages": messages, "temperature": 0.2}
     try:
         r = client.post(url, headers=headers, json={**body, "response_format": {"type": "json_object"}})

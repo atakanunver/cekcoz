@@ -151,3 +151,29 @@ def test_sympy_timeout():
     t = time.time()
     v = validator.verify(_sol(["1"], "x**9 - sin(x)*exp(x) - x*tan(x)**3 - 1"), timeout=1).verification
     assert v.method == "sympy-hata" and time.time() - t < 5
+
+
+def test_google_oneki_dogrudan_google_ve_anahtar(monkeypatch):
+    monkeypatch.setenv("VISION_MODELS", "google/gemini-x,m2")
+    monkeypatch.setenv("GEMINI_API_KEYS", "ka1,ka2")
+    from server.config import get_settings
+    get_settings.cache_clear()
+    gorulen = []
+
+    def h(r):
+        gorulen.append((str(r.url), r.headers["authorization"], json.loads(r.content)["model"]))
+        return reply(json.dumps(SOL))
+    sol, model = run(h)
+    assert model == "google/gemini-x"
+    url, auth, govde_model = gorulen[0]
+    assert url.startswith("https://generativelanguage.googleapis.com/") and govde_model == "gemini-x"
+    assert auth in ("Bearer ka1", "Bearer ka2")
+
+
+def test_google_anahtarsiz_siradaki_modele_duser(monkeypatch):
+    monkeypatch.setenv("VISION_MODELS", "google/gemini-x,m2")
+    monkeypatch.setenv("GEMINI_API_KEYS", "")
+    from server.config import get_settings
+    get_settings.cache_clear()
+    sol, model = run(lambda r: reply(json.dumps(SOL)))
+    assert model == "m2"

@@ -29,6 +29,7 @@ class Settings:
     LLM_BASE_URL: str
     LLM_API_KEY: str
     VISION_MODELS: str
+    GEMINI_API_KEYS: str
     CODEGEN_MODELS: str
     TTS_ENGINE: str
     TTS_URL: str
@@ -62,6 +63,7 @@ def get_settings() -> Settings:
         LLM_BASE_URL=get("LLM_BASE_URL", "http://127.0.0.1:8317/v1"),
         LLM_API_KEY=get("LLM_API_KEY", ""),
         VISION_MODELS=get("VISION_MODELS", "gpt-6-luna,copilot/gemini-4-hydrogen"),
+        GEMINI_API_KEYS=get("GEMINI_API_KEYS", ""),
         CODEGEN_MODELS=get("CODEGEN_MODELS", "claude-sonnet-5-5,gpt-6-luna"),
         TTS_ENGINE=get("TTS_ENGINE", "ema"),
         TTS_URL=get("TTS_URL", "http://localhost:8122"),
