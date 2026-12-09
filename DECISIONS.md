@@ -68,3 +68,7 @@ Neden: Öğretmen 2 İngilizce soruya 👎 verdi; cevaplar doğruydu, sorun sunu
 ## 2026-12-09 - İngilizce ses: Amerikan erkek (am_michael), hız 0.8
 Ne yapıldı: Kokoro sesi `bf_emma` (İngiliz kadın, 0.9) → `am_michael` (Amerikan erkek, 0.8, en-us).
 Neden: Kullanıcı isteği — Amerikan İngilizcesi, erkek sesi, lise öğrencisi düzeyine uygun yavaş okuma. Kokoro'nun en kaliteli Amerikan erkek sesleri am_michael / am_fenrir / am_puck; örnekleri Müdür PC'de.
+
+## 2026-12-09 - Türkçe okunuş düzeltici (EMA öncesi)
+Ne yapıldı: `server/tts/okunus.py` Türkçe parçaları EMA'ya göndermeden önce okunuşa çevirir: tek harf (ünlüye virgül, ünsüz adı ikilenmiş ünlüyle "bee şıkkı"), Roma rakamı (bağlamda; "I. öncül" -> "birinci öncül", "XV. yüzyıl" -> "on beşinci yüzyıl"), kesir ("3/4" -> "dörtte üç"), ·/× -> çarpı, ²/³, birimler, okul kısaltmaları (TBMM, DNA, pH, MÖ...).
+Neden: Öğretmen şikâyeti (şıklar bozuk okunuyor). EMA sesi bilgehan Whisper STT ile dinlenerek ölçüldü: 14 tipik ifadenin 11'i bozuktu ("B şıkkı" -> "5 ıkkı", "Yalnız III" -> "ı ı", "DNA ve RNA" -> anlamsız), düzeltmeden sonra 14/14 doğru. EMA deposu #14: tek harfler modelin bilinen zayıflığı; yazar harf adını yazmayı öneriyor. normalizer-tr 0.8.2 (bilgehan) #10'u çözmüş ama bağlamlı tek harf ve Roma rakamını çözmüyor.
