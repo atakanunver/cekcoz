@@ -47,3 +47,35 @@ def test_edge_hata_ema_yedegi(edge_ac, monkeypatch, tmp_path):
     ema = _wav(tmp_path / "ema.wav")
     monkeypatch.setattr(EmaTTS, "synthesize", lambda self, t: ema)
     assert tts.synthesize("Cevap B şıkkıdır.") == ema
+
+
+def test_edge_parcalar_paralel_ve_ayni_cumle_bir_kez(edge_ac, monkeypatch):
+    import threading
+    import time
+    cagri, esz, en_cok = [], [0], [0]
+    kilit = threading.Lock()
+
+    def sahte(self, m, h):
+        with kilit:
+            esz[0] += 1
+            en_cok[0] = max(en_cok[0], esz[0])
+        time.sleep(0.2)
+        with kilit:
+            esz[0] -= 1
+            cagri.append(m)
+        return _wav(h)
+    monkeypatch.setattr(edge.EdgeTTS, "_parca", sahte)
+    yol = tts.synthesize("Bir. İki. Üç. Dört. Bir.")
+    assert en_cok[0] > 1 and sorted(cagri) == ["Bir.", "Dört.", "Üç.", "İki."]
+    with wave.open(str(yol)) as w:
+        assert w.getnframes() > 4 * 24000  # 5 parça birleşti (tekrarlanan cümle dahil)
+
+
+def test_edge_paralelde_hata_yukselir(edge_ac, monkeypatch):
+    def sahte(self, m, h):
+        if m == "İki.":
+            raise JobError("x", "kasıtlı")
+        return _wav(h)
+    monkeypatch.setattr(edge.EdgeTTS, "_parca", sahte)
+    with pytest.raises(JobError):
+        edge.EdgeTTS().synthesize("Bir. İki. Üç.")

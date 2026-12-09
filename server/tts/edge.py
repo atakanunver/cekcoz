@@ -7,6 +7,7 @@ import asyncio
 import hashlib
 import logging
 import wave
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import edge_tts
@@ -19,6 +20,7 @@ from server.worker.processor import JobError
 
 log = logging.getLogger(__name__)
 SES, SR = "tr-TR-AhmetNeural", 48000  # kullanıcı seçimi 2026-12-09
+PARALEL = 4  # eşzamanlı Edge bağlantısı (cümleler ayrı WebSocket; Microsoft kısıtlarsa düşür)
 MEB_CA = Path("/etc/ssl/meb-ca-bundle.pem")  # okul hattı TLS denetimi; edge-tts'in certifi bağlamına eklenir
 _ca_eklendi = False
 
@@ -64,14 +66,18 @@ class EdgeTTS(BaseTTS):
         if cikti.exists():
             zaman.say("tts_onbellek", len(parcalar))
             return cikti
-        yollar = []
+        yollar, eksik = [], {}
         for p in parcalar:
             y = self.cache / f"ed_{hashlib.sha1(f'{anahtar}|{p}'.encode()).hexdigest()}.wav"
             if y.exists():
                 zaman.say("tts_onbellek")
             else:
-                self._parca(p, y)
+                eksik.setdefault(y, p)  # aynı cümle iki kez geçerse bir kez üretilir
             yollar.append(y)
+        if eksik:
+            with ThreadPoolExecutor(max_workers=min(PARALEL, len(eksik))) as ex:
+                for _ in ex.map(lambda yp: self._parca(yp[1], yp[0]), eksik.items()):
+                    pass  # ilk hata JobError olarak buradan yükselir
         tmp = cikti.with_suffix(".part")
         with wave.open(str(tmp), "wb") as w:
             w.setnchannels(1)
