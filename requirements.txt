@@ -9,3 +9,4 @@ manim>=0.18
 manim-voiceover>=0.3.7
 pytest>=8.0
 kokoro-onnx>=0.4  # İngilizce anlatım (Kokoro, Apache-2.0); model dosyaları repo dışında
+edge-tts>=7.0  # Türkçe TTS (TTS_ENGINE=edge); resmî olmayan Microsoft uç noktası
