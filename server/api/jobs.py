@@ -18,6 +18,8 @@ from server.utils.files import jpeg_bytes
 
 log = logging.getLogger(__name__)
 MAX_SIDE = 8000
+MIN_KISA_KENAR = 1000  # küçük kırpıntılar (düşük çözünürlüklü tahta) videoda bulanmasın diye bu kısa kenara büyütülür
+MAX_BUYUTME = 4
 ALLOWED = {"PNG", "JPEG", "WEBP"}
 
 
@@ -58,6 +60,9 @@ def coz(image: UploadFile = File(...), tahta_id: str | None = Form(None), istek_
             im.load()
             if im.mode not in ("RGB", "RGBA", "L"):
                 im = im.convert("RGB")
+            if min(im.size) < MIN_KISA_KENAR:
+                k = min(MIN_KISA_KENAR / min(im.size), MAX_BUYUTME)
+                im = im.resize((round(im.width * k), round(im.height * k)), Image.LANCZOS)
             job_id = db.new_job_id()
             path = s.TEMP_DIR / "uploads" / f"{job_id}.png"
             im.save(path, "PNG")

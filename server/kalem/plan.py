@@ -12,6 +12,7 @@ from server.config import get_settings
 
 log = logging.getLogger(__name__)
 TIMEOUT = 120
+MIN_KUTU_ALANI = 0.25  # soru_kutusu görselin bundan küçük kesriyse güvenilmez sayılır
 TURLER = {"alti_ciz", "daire", "cizgi", "yaz", "aci", "ustu_ciz"}
 
 PROMPT = """Sen akıllı tahtada soruyu SANAL BİR KALEMLE, SORUNUN ÜZERİNDE işaretleyerek çözen bir öğretmensin.
@@ -102,6 +103,12 @@ def temizle(plan) -> dict | None:
         return None
     if not _sayilar(plan.get("soru_kutusu"), 4):
         plan["soru_kutusu"] = [0, 0, 1000, 1000]
+    else:
+        y0, x0, y1, x1 = plan["soru_kutusu"]
+        aralik_disi = min(y0, x0, y1, x1) < 0 or max(y0, x0, y1, x1) > 1000 or y1 <= y0 or x1 <= x0  # model piksel/oran karıştırmış
+        if aralik_disi or (y1 - y0) * (x1 - x0) < MIN_KUTU_ALANI * 1000 * 1000:  # küçük kutu: köşe büyütülüp bozuk görünür
+            log.warning("kalem planı: soru_kutusu geçersiz/çok küçük %s, tüm görsel kullanılacak", plan["soru_kutusu"])
+            plan["soru_kutusu"] = [0, 0, 1000, 1000]
     if not _sayilar(plan.get("cevap_kutusu"), 4) or not re.match(r"\s*[A-E]\s*\)", str(plan["cevap"])):
         plan["cevap_kutusu"] = None  # şıksız soruda daire çizilmez
     return plan
@@ -116,8 +123,8 @@ def _iste(mesajlar: list[dict], baslangic: float) -> dict | None:
                 metin = _chat(client, model, mesajlar)
                 m = re.search(r"\{.*\}", metin, re.S)
                 plan = temizle(json.loads(m.group(0)) if m else None)
-                log.info("kalem plan model=%s süre=%.1f sonuç=%s", model, time.monotonic() - t,
-                         "ok" if plan else "uygun değil")
+                log.info("kalem plan model=%s süre=%.1f sonuç=%s soru_kutusu=%s", model, time.monotonic() - t,
+                         "ok" if plan else "uygun değil", plan and plan["soru_kutusu"])
                 if plan is not None:
                     plan["_model"] = model
                     plan["_plan_sn"] = round(time.monotonic() - baslangic, 1)

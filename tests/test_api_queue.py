@@ -73,6 +73,17 @@ def test_two_jobs_sequential(client):
     assert first["video_path"] != second["video_path"]
 
 
+def test_kucuk_kirpinti_buyutulur(client):
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (400, 250), "white").save(buf, "PNG")
+    r = client.post("/api/coz", files={"image": ("x.png", buf.getvalue(), "image/png")})
+    assert r.status_code == 200
+    with Image.open(db.get_job(r.json()["job_id"])["image_path"]) as im:
+        assert im.size == (1600, 1000)
+
+
 def test_bad_image_and_size(client, env):
     assert client.post("/api/coz", files={"image": ("x.png", b"not an image", "image/png")}).status_code == 400
     assert post_img(client, png_bytes((8001, 10))).status_code == 400
