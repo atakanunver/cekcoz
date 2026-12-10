@@ -1,0 +1,17 @@
+# cekcoz: seçilen sorudan Türkçe seslendirmeli çözüm videosu (MP4)
+- Tahta `POST /api/coz` ile iş açar; API `cekcoz-api` (port 8140), `cekcoz-worker` işi işler (SQLite WAL kuyruk).
+- Test (ağsız, ~1 dk): `.venv/bin/pytest -q`; tek dosya: `.venv/bin/pytest -q tests/test_engines.py -k slayt`
+- Yerel: `CEKCOZ_FAKE=1 .venv/bin/uvicorn server.main:app --port 8140`
+- Canlı dağıtım: `sudo rsync -a server/ /opt/cekcoz/server/` ve `sudo chown -R root:cekcoz /opt/cekcoz/server`, sonra `sudo systemctl restart cekcoz-api cekcoz-worker`; kontrol `curl -s localhost:8140/api/saglik`.
+- Harita:
+  - `server/api`: FastAPI uçları
+  - `server/worker/processor.py`: vision, dogrulama, tts, render, mux aşamaları
+  - `server/ai/vision.py`: CLIProxy üzerinden LLM
+  - `server/tts/ema.py`, `edge.py`: seslendirme; `server/engines/`: manim ve slayt render
+  - `server/kalem/`: kalem modu
+- Kurallar:
+  - Repo HERKESE AÇIK: okul adres, parola veya anahtarı koda ya da `.env.example`'a yazılmaz; okul değerleri yalnız `/opt/cekcoz/.env`'de.
+  - Ollama kullanılmaz; LLM yalnız CLIProxy.
+  - İstemci kodu Python 3.11 uyumlu kalır.
+  - Manim 1280x720, slayt 1920x1080.
+- Ayrıntı gerekirse `CLAUDE.md`'yi read_file ile oku.
