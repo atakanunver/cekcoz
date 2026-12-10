@@ -12,6 +12,10 @@
 
 ![Sanal kalem soruyu işaretler, işlemi sağ kâğıda el yazısıyla yazar](docs/ekranlar/video-kalem.png)
 
+**▶ Gerçek bir çözüm videosu (55 sn, sesli):** [ornek-cozum.mp4](docs/ekranlar/ornek-cozum.mp4)
+
+[![Örnek çözüm videosu: bakteri sayısı oranı sorusu, cevap A) 2](docs/ekranlar/ornek-cozum-kapak.png)](docs/ekranlar/ornek-cozum.mp4)
+
 | Çözüm videosu: sol yarı çözüm, sağ yarı öğretmenin seçtiği soru | Cevap ekranı |
 |---|---|
 | ![Adım ekranı](docs/ekranlar/video-adim.png) | ![Cevap ekranı](docs/ekranlar/video-cevap.png) |
