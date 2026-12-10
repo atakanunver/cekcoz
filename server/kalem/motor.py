@@ -1,6 +1,7 @@
 """Kalem yolu motoru: plan → sayısal denetim → kutu hizalama → ses → paralel bölüm render → birleştirme +
 MP4 bölümleri.
 Her başarısızlıkta KalemYok fırlatılır; çağıran mevcut Manim şablon yoluna düşer."""
+import copy
 import hashlib
 import json
 import logging
@@ -9,6 +10,7 @@ import time
 from pathlib import Path
 
 from server import kalem
+from server.config import get_settings
 from server.engines import paralel
 from server.kalem import dogrula, plan as plan_mod, satirlar
 from server.schemas import Solution
@@ -57,6 +59,15 @@ def _plan_hazirla(solution: Solution, son: float) -> dict:
     return plan
 
 
+def _plan_kaydet(jid: str, ham: dict, hizali: dict) -> None:
+    """İncelenebilsin diye modelin ham planı ve hizalanmış hali (OUTPUT_DIR/<id>.plan.json; 👍/👎 alınca saklanır)."""
+    try:
+        (get_settings().OUTPUT_DIR / f"{jid}.plan.json").write_text(
+            json.dumps({"ham": ham, "hizali": hizali}, ensure_ascii=False, indent=1), encoding="utf-8")
+    except OSError as e:
+        log.warning("kalem planı yazılamadı: %s", e)
+
+
 def _sesler(plan: dict, workdir: Path) -> None:
     ses = workdir / "ses"
     ses.mkdir(exist_ok=True)
@@ -73,7 +84,10 @@ def render_kalem(solution: Solution, workdir: Path, son: float) -> Path:
         raise KalemYok("soru görseli yok")
     plan = _plan_hazirla(solution, son)
     kelimeler = kalem.bekle("satirlar", min(5, _kalan(son)))
+    ham = copy.deepcopy(plan)
     zaman.RAPOR["kalem_hizalanan"] = satirlar.hizala(plan, kelimeler)
+    plan_mod.kutulari_ayikla(plan)
+    _plan_kaydet(workdir.name, ham, plan)
     _sesler(plan, workdir)
     shutil.copyfile(gorsel, workdir / f"soru{gorsel.suffix}")
     plan["_gorsel"] = str(workdir / f"soru{gorsel.suffix}")

@@ -171,11 +171,17 @@ def hizala(plan: dict, kelimeler: list[dict] | None) -> int:
             else:
                 yeni.append(m)
         a["isaretler"] = yeni
-    if plan.get("cevap_kutusu"):
-        cevap = re.sub(r"\s*…\s*$", "", str(plan.get("cevap", "")))
-        harf = re.match(r"\s*([A-E])\s*\)", cevap)
+    cevap = re.sub(r"\s*…\s*$", "", str(plan.get("cevap", "")))
+    harf = re.match(r"\s*([A-E])\s*\)", cevap)
+    if plan.get("cevap_kutusu") or harf:  # kutu yoksa ama cevap şıklıysa etiketten bulunur
         eksik = _eksik_sik_konumu(harf.group(1), kelimeler) if harf else None
-        m = {"kutu": eksik} if eksik else _oturt({"tur": "daire", "kutu": plan["cevap_kutusu"], "metin": cevap}, kelimeler)[0]
-        degisen += m["kutu"] != plan["cevap_kutusu"]
-        plan["cevap_kutusu"] = m["kutu"]
+        if plan.get("cevap_kutusu"):
+            m = {"kutu": eksik} if eksik else _oturt({"tur": "daire", "kutu": plan["cevap_kutusu"], "metin": cevap}, kelimeler)[0]
+            kutu = m["kutu"]
+        else:  # kutu yok: yalnız metin/etiket eşleşirse eklenir (konum tahmini yok)
+            bulunan = None if eksik else _metinle_bul(cevap, [0, 0, 1000, 1000], kelimeler)
+            kutu = eksik or (_birlesim(bulunan) if bulunan else None)
+        if kutu:
+            degisen += kutu != plan.get("cevap_kutusu")
+            plan["cevap_kutusu"] = kutu
     return degisen
