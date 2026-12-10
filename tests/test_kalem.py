@@ -48,6 +48,15 @@ def test_temizle_gecersiz_isareti_atar_siksiz_cevapta_daire_yok():
     assert t["cevap_kutusu"] is None and t["soru_kutusu"] == [0, 0, 1000, 1000]
 
 
+def test_temizle_kucuk_soru_kutusu_tum_gorsele_doner(caplog):
+    with caplog.at_level("WARNING"):
+        t = plan_mod.temizle(ornek_plan(soru_kutusu=[0, 0, 330, 330]))
+    assert t["soru_kutusu"] == [0, 0, 1000, 1000] and "geçersiz/çok küçük" in caplog.text
+    for kutu in ([100, 50, 510, 1230], [-5, 0, 900, 900], [500, 0, 400, 900]):  # aralık dışı / ters
+        assert plan_mod.temizle(ornek_plan(soru_kutusu=kutu))["soru_kutusu"] == [0, 0, 1000, 1000]
+    assert plan_mod.temizle(ornek_plan(soru_kutusu=[100, 50, 900, 950]))["soru_kutusu"] == [100, 50, 900, 950]
+
+
 # ---------- sayısal denetim (P2) ----------
 @pytest.mark.parametrize("satir", ["2·24 = 48 br²", "6/8 = 3/4", "|AE|² + 6² = 10²", "x = 60°",
                                    "√7 ≈ 2,65 cm", "b = 4·3 = 12 cm", "A(ABCD) = 2·24 = 48 birimkare"])
