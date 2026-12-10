@@ -86,6 +86,30 @@ def _isaret_gecerli(m) -> bool:
     return all(_sayilar(m.get(k), 2) for k in ("merkez", "kol1", "kol2"))
 
 
+KUTULU = ("alti_ciz", "daire", "ustu_ciz")
+
+
+def kutu_gecerli(k) -> bool:
+    """[ymin, xmin, ymax, xmax] 0-1000 içinde ve ters değil (model x/y'yi karıştırabiliyor)."""
+    return _sayilar(k, 4) and min(k) >= 0 and max(k) <= 1000 and k[2] > k[0] and k[3] > k[1]
+
+
+def kutulari_ayikla(plan: dict) -> int:
+    """Hizalamadan SONRA çağrılır (OCR bozuk kutuyu metinle düzeltebilsin): hâlâ geçersiz kutulu işaretleri atar,
+    geçersiz cevap kutusunu siler (daire çizilmez). Atılan sayıyı döner."""
+    atilan = 0
+    for a in plan["adimlar"]:
+        kalan = [m for m in a["isaretler"] if m["tur"] not in KUTULU or kutu_gecerli(m["kutu"])]
+        atilan += len(a["isaretler"]) - len(kalan)
+        a["isaretler"] = kalan
+    if plan.get("cevap_kutusu") and not kutu_gecerli(plan["cevap_kutusu"]):
+        plan["cevap_kutusu"] = None
+        atilan += 1
+    if atilan:
+        log.warning("kalem planı: %d işaret geçersiz kutu nedeniyle atıldı", atilan)
+    return atilan
+
+
 def temizle(plan) -> dict | None:
     """Şemaya uymayan planı reddeder (None); geçersiz tekil işaretleri atar."""
     if not isinstance(plan, dict) or plan.get("uygun") is False:

@@ -8,6 +8,7 @@ import pytest
 from PIL import Image, ImageDraw
 
 from server import kalem
+from server.config import get_settings
 from server.engines import sandbox
 from server.kalem import dogrula, motor, plan as plan_mod, satirlar
 from server.schemas import Solution
@@ -110,6 +111,28 @@ def test_hizala_metinle_kaymayi_duzeltir_ve_satira_boler():
     satirlar.hizala(p, kelimeler)
     assert p["cevap_kutusu"] == [650, 100, 670, 450]  # C satırı
     assert [m["kutu"] for m in p["adimlar"][0]["isaretler"]] == [[700, 100, 720, 200], [730, 150, 750, 300]]
+
+
+def test_cevap_kutusuz_planda_etiketten_oturur_eslesme_yoksa_eklenmez():
+    kelimeler = [_k([791, 106, 832, 136], "A)", 4), _k([792, 149, 824, 186], "30", 4),
+                 _k([791, 270, 832, 299], "B)", 4), _k([792, 312, 824, 348], "32", 4)]
+    p = ornek_plan(cevap="B) 32", cevap_kutusu=None)
+    satirlar.hizala(p, kelimeler)
+    assert p["cevap_kutusu"] == [791, 270, 832, 348]
+    p = ornek_plan(cevap="B) 32", cevap_kutusu=None)
+    satirlar.hizala(p, [_k([100, 100, 130, 200], "alakasiz", 1)])
+    assert p["cevap_kutusu"] is None
+
+
+def test_kutulari_ayikla_ters_ve_aralik_disi_kutuyu_atar():
+    p = ornek_plan(cevap_kutusu=[785, 335, 440, 830])  # y1 < y0
+    p["adimlar"][0]["isaretler"] = [{"tur": "daire", "kutu": [10, 10, 50, 80]},
+                                    {"tur": "alti_ciz", "kutu": [900, 100, 950, 1200]},
+                                    {"tur": "yaz", "nokta": [650, 250], "metin": "x"}]
+    assert plan_mod.kutulari_ayikla(p) == 2
+    assert p["cevap_kutusu"] is None
+    assert [m["tur"] for m in p["adimlar"][0]["isaretler"]] == ["daire", "yaz"]
+    assert plan_mod.kutu_gecerli([0, 0, 1000, 1000]) and not plan_mod.kutu_gecerli([5, 5, 5, 9])
 
 
 def test_cevap_siki_etiketi_okunamazsa_komsulardan_bulunur():
@@ -231,6 +254,8 @@ def test_paralel_bolumler_birlesir_ve_bolum_isaretli(env, monkeypatch, tmp_path)
                                       "-of", "json", str(out)], capture_output=True, text=True).stdout)
     assert float(info["format"]["duration"]) > 3 and {"width": 1280, "height": 720} in info["streams"]
     assert len(_chapters(out)) == 3
+    kayit = json.loads((get_settings().OUTPUT_DIR / "is.plan.json").read_text(encoding="utf-8"))
+    assert set(kayit) == {"ham", "hizali"} and kayit["hizali"]["cevap"] == "B) 48"
     tek_dir = tmp_path / "tek"
     tek_dir.mkdir()
     ref = gercek(tmp_path / "is" / "sahne.py", "KalemSahnesi", tek_dir, 200,
