@@ -7,8 +7,10 @@
 
 [English](#english)
 
-> **MEB akıllı tahtaları (Vestel, Pardus ETAP) için tek dokunuşla soru çözüm videosu.**
-> Öğretmen tahtadaki soruyu parmağıyla çerçeveler; birkaç on saniye sonra Türkçe seslendirilmiş, adım adım animasyonlu çözüm videosu tahtada oynar.
+> **Tahtadaki soruyu çerçevele, sanal kalem soruyu senin yerine çözsün.**
+> cekcoz, MEB akıllı tahtalarında (Vestel, Pardus ETAP) öğretmenin parmağıyla seçtiği sorudan, yaklaşık bir dakikada Türkçe seslendirilmiş, adım adım bir çözüm videosu üretir. Video sorunun kendi üzerinde işaretleme yapar: sanal kalem verilenlerin altını çizer, şıkları eler, cevabı daire içine alır; sağ kâğıda el yazısıyla işlemi yazar. Matematik cevapları SymPy ile bağımsız doğrulanır, okunamayan soru için çözüm uydurulmaz.
+
+![Sanal kalem soruyu işaretler, işlemi sağ kâğıda el yazısıyla yazar](docs/ekranlar/video-kalem.png)
 
 | Çözüm videosu: sol yarı çözüm, sağ yarı öğretmenin seçtiği soru | Cevap ekranı |
 |---|---|
@@ -21,6 +23,7 @@
 ### Öne çıkanlar
 - **Tek dokunuş:** tahtada yüzen yuvarlak buton → ✂ Soru seç → ✓ Çöz. Ders akarken sunucu arka planda çalışır; buton yeşile dönünce video hazır.
 - **Doğru çözüm önce:** görsel soru güçlü vision modelleriyle (yedekli model sırası) okunur; matematikte cevap **SymPy ile bağımsız doğrulanır**, doğrulanamazsa videoda "Doğrulanmadı" yazar. Okunamayan soru için çözüm uydurulmaz.
+- **Sanal kalem:** Matematik/Fizik sorularında kalem sorunun üzerinde altını çizer, daire çizer, açıyı işaretler; kâğıt satırlarındaki eşitlikler LLM'siz yeniden hesaplanır, tutmayan plan onarılır ya da şablona düşer.
 - **Manim animasyonu + Türkçe ses:** Matematik/Fizik/Kimya için formüllü animasyon, sözel dersler için slayt video; yerel Türkçe TTS ile seslendirme.
 - **Adım adım kontrol:** video bölümlere ayrılır; ◀ Önceki · ⟲ Tekrar · ⏸ Dur · 👍 · 👎 · ✕ butonları her zaman görünür.
 - **Öğretmen geri bildirimi:** 👎 "yanlış/eksik çözdü" demektir, loglara ve veritabanına işlenir; 👍 ve 👎 videolar saklanır (👎 olanlar neyin yanlış yapıldığını incelemek için).
