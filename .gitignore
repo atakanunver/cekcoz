@@ -10,5 +10,6 @@ media/
 client/wheelhouse/
 .ajan/
 .pytest_cache/
+.codegraph/
 data/
 !docs/ekranlar/ornek-cozum.mp4

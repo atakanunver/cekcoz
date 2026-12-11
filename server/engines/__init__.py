@@ -21,7 +21,7 @@ def _kalem_dene(solution: Solution, workdir: Path, son: float) -> Path | None:
     kdir = workdir / "kalem"
     kdir.mkdir(exist_ok=True)
     try:
-        out = render_kalem(solution, kdir, son - SABLON_PAYI)
+        out = render_kalem(solution, kdir, son - SABLON_PAYI, workdir.name)
         validate_mp4(out)
         zaman.RAPOR["render_yolu"] = "kalem"
         return out

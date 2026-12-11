@@ -226,6 +226,31 @@ def test_kalem_yolu_duserse_sablona_gecer(env, monkeypatch, tmp_path):
     assert engines.render(_sol(True), tmp_path / "is") == out
 
 
+def test_engines_render_kalem_plani_is_id_ile_kaydeder(env, monkeypatch, tmp_path):
+    """engines.render workdir/'kalem' açar; plan yine de <job_id>.plan.json olarak kaydedilmeli (kalem.plan.json değil)."""
+    from server import engines
+    from server.engines import paralel
+    gorsel = tmp_path / "soru.png"
+    Image.new("RGB", (200, 200), "white").save(gorsel)
+    wav = tmp_path / "ton.wav"
+    wav.write_bytes(tone_wav_bytes(0.5))
+    monkeypatch.setattr(kalem, "gorsel", lambda: gorsel)
+    monkeypatch.setattr(kalem, "bekle", lambda ad, t: plan_mod.temizle(ornek_plan()) if ad == "plan" else None)
+    monkeypatch.setattr(motor, "synthesize", lambda text: wav)
+    sahte_mp4 = tmp_path / "cozum.mp4"
+    sahte_mp4.write_bytes(b"mp4")
+    monkeypatch.setattr(paralel, "render_et", lambda *a, **k: {1: sahte_mp4, 2: sahte_mp4})
+    monkeypatch.setattr(paralel, "birlestir", lambda *a, **k: sahte_mp4)
+    monkeypatch.setattr(engines, "validate_mp4", lambda p: None)
+
+    assert engines.render(_sol(False, "B) 48"), tmp_path / "abc123def456") == sahte_mp4
+    out_dir = get_settings().OUTPUT_DIR
+    assert (out_dir / "abc123def456.plan.json").is_file()
+    assert not (out_dir / "kalem.plan.json").exists()
+    kayit = json.loads((out_dir / "abc123def456.plan.json").read_text(encoding="utf-8"))
+    assert set(kayit) == {"ham", "hizali"} and kayit["hizali"]["cevap"] == "B) 48"
+
+
 # ---------- sahne: paralel bölüm render'ı uçtan uca (gerçek Manim, ~15 sn) ----------
 def test_paralel_bolumler_birlesir_ve_bolum_isaretli(env, monkeypatch, tmp_path):
     from tests.test_engines import _chapters, assert_ses_senkron

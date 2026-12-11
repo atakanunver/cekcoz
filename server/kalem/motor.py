@@ -78,7 +78,7 @@ def _sesler(plan: dict, workdir: Path) -> None:
             oge["ses" if alan == "anlatim" else "cevap_ses"] = f"ses/{ad}"
 
 
-def render_kalem(solution: Solution, workdir: Path, son: float) -> Path:
+def render_kalem(solution: Solution, workdir: Path, son: float, jid: str | None = None) -> Path:
     gorsel = kalem.gorsel()
     if gorsel is None or not gorsel.is_file():
         raise KalemYok("soru görseli yok")
@@ -87,7 +87,7 @@ def render_kalem(solution: Solution, workdir: Path, son: float) -> Path:
     ham = copy.deepcopy(plan)
     zaman.RAPOR["kalem_hizalanan"] = satirlar.hizala(plan, kelimeler)
     plan_mod.kutulari_ayikla(plan)
-    _plan_kaydet(workdir.name, ham, plan)
+    _plan_kaydet(jid or workdir.name, ham, plan)
     _sesler(plan, workdir)
     shutil.copyfile(gorsel, workdir / f"soru{gorsel.suffix}")
     plan["_gorsel"] = str(workdir / f"soru{gorsel.suffix}")
