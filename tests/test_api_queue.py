@@ -317,3 +317,75 @@ def test_temizlik_saklama_kurallari(client):
     assert len(client.get("/api/gecmis").json()) == 4
 
 
+def test_dhash_ayni_soru_kirpma_ve_farkli_soru(tmp_path):
+    from pathlib import Path
+    from PIL import Image, ImageOps
+    from server.utils.files import DHASH_ESIK, dhash, dhash_mesafe
+    fdir = Path(__file__).parent / "fixtures"
+    h_denklem = dhash(fdir / "denklem.png")
+    h_tarih = dhash(fdir / "tarih.png")
+    assert dhash_mesafe(h_denklem, h_tarih) > DHASH_ESIK
+    genis = tmp_path / "denklem_genis.png"
+    ImageOps.expand(Image.open(fdir / "denklem.png"), border=(40, 20, 70, 50), fill="white").save(genis)
+    assert dhash_mesafe(h_denklem, dhash(genis)) <= DHASH_ESIK
+
+
+def test_ayni_soru_2_ve_3_gonderimde_farkli_model_cozer(client, env):
+    import io
+    import json
+    from contextlib import closing
+    from pathlib import Path
+    from PIL import Image, ImageOps
+    from server.utils import zaman
+
+    env.setenv("VISION_MODELS", "m1,m2,m3")
+    get_settings.cache_clear()
+    fdir = Path(__file__).parent / "fixtures"
+    ham = (fdir / "denklem.png").read_bytes()
+    buf = io.BytesIO()
+    ImageOps.expand(Image.open(fdir / "denklem.png"), border=(35, 25, 60, 40), fill="white").save(buf, "PNG")
+    genis = buf.getvalue()
+
+    secilen = []
+
+    def sahte_analiz(path, models=None):
+        liste = models or [x.strip() for x in get_settings().VISION_MODELS.split(",")]
+        secilen.append(liste[0])
+        zaman.RAPOR["model"] = liste[0]
+        return fake_analyze(path)
+
+    ctx = Context(sahte_analiz, fake_render, "fake")
+
+    def gonder_ve_calistir(veri, tahta):
+        jid = post_img(client, data=veri, tahta_id=tahta).json()["job_id"]
+        run_job(db.claim_job(), ctx)
+        j = db.get_job(jid)
+        assert j["status"] == "completed"
+        return jid, json.loads(j["meta_json"])["model"]
+
+    j1, m1 = gonder_ve_calistir(ham, "fenlab")
+    j2, m2 = gonder_ve_calistir(genis, "fenlab")  # aynı soru, farklı kenar boşluğu -> 2. model
+    j3, m3 = gonder_ve_calistir(ham, "fenlab")    # 3. gönderim -> 3. model
+    _, m_baska_tahta = gonder_ve_calistir(ham, "vestel9b")  # başka tahta -> 1. model
+    assert [m1, m2, m3] == ["m1", "m2", "m3"]
+    assert m_baska_tahta == "m1"
+
+    # 30 dk penceresi dolunca tekrar 1. modele döner
+    eski = (datetime.now(timezone.utc) - timedelta(minutes=35)).isoformat()
+    with closing(db.connect()) as c:
+        c.execute("UPDATE jobs SET created_at=? WHERE id IN (?,?,?)", (eski, j1, j2, j3))
+    _, m_sonra = gonder_ve_calistir(ham, "fenlab")
+    assert m_sonra == "m1"
+
+
+def test_db_eski_sema_gorsel_hash_eklenir(env):
+    from contextlib import closing
+    with closing(db.connect()) as c:
+        c.execute("DROP TABLE jobs")
+        c.execute("CREATE TABLE jobs (id TEXT PRIMARY KEY, status TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL)")
+    db.init_db()
+    with closing(db.connect()) as c:
+        cols = {r[1] for r in c.execute("PRAGMA table_info(jobs)")}
+    assert "gorsel_hash" in cols
+
+

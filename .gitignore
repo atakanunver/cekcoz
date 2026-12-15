@@ -13,3 +13,4 @@ client/wheelhouse/
 .codegraph/
 data/
 !docs/ekranlar/ornek-cozum.mp4
+bench/

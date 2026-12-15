@@ -10,6 +10,27 @@ from server import database as db
 from server.config import get_settings
 
 log = logging.getLogger(__name__)
+DHASH_ESIK = 12  # 64-bit fark özeti Hamming eşiği: aynı soru hafif kırpma 0-10, farklı soru 22-26 (ölçüldü 2026-12-11)
+
+
+def dhash(src: Path) -> str:
+    """Beyaz kenarlığı kırpılmış 64-bit fark özeti (16 hex karakter): aynı sorunun farklı kırpmalarını tanır."""
+    with Image.open(src) as im:
+        g = im.convert("L")
+    box = g.point(lambda p: 255 if p < 235 else 0).getbbox()
+    if box:
+        g = g.crop(box)
+    px = g.resize((9, 8), Image.LANCZOS).tobytes()
+    bits = 0
+    for y in range(8):
+        r = y * 9
+        for x in range(8):
+            bits = (bits << 1) | (1 if px[r + x] > px[r + x + 1] else 0)
+    return f"{bits:016x}"
+
+
+def dhash_mesafe(a: str, b: str) -> int:
+    return (int(a, 16) ^ int(b, 16)).bit_count()
 
 
 def jpeg_bytes(src: Path, max_side: int) -> bytes:

@@ -177,3 +177,33 @@ def test_google_anahtarsiz_siradaki_modele_duser(monkeypatch):
     get_settings.cache_clear()
     sol, model = run(lambda r: reply(json.dumps(SOL)))
     assert model == "m2"
+
+
+def test_model_sirala_tekrarlar():
+    m = ["sonnet", "gemini", "qwen", "gemma"]
+    assert vision.model_sirala(m, [], 0) == m
+    assert vision.model_sirala(m, ["sonnet"], 1) == ["gemini", "qwen", "gemma", "sonnet"]
+    assert vision.model_sirala(m, ["sonnet", "gemini"], 2) == ["qwen", "gemma", "sonnet", "gemini"]
+    assert vision.model_sirala(m, ["gemini"], 1) == ["sonnet", "qwen", "gemma", "gemini"]  # 1. düştü, 2. çözdü
+    assert vision.model_sirala(m, [], 1) == ["gemini", "qwen", "gemma", "sonnet"]  # önceki iş model yazamadı
+    assert vision.model_sirala(m, m, 4) == m  # hepsi kullanıldı -> başa sarar
+
+
+def test_solve_image_ozel_model_sirasi():
+    with httpx.Client(transport=httpx.MockTransport(lambda r: reply(json.dumps(SOL)))) as c:
+        _, model = vision.solve_image(IMG, client=c, models=["m2", "m1"])
+    assert model == "m2"
+
+
+def test_analyze_modelleri_kalem_ve_visiona_iletir(monkeypatch):
+    from server import ai, kalem
+    ilet = {}
+
+    def sahte_coz(p, models=None):
+        ilet["vision"] = models
+        return Solution.model_validate(SOL), "m2"
+
+    monkeypatch.setattr(kalem, "baslat", lambda p, m=None: ilet.setdefault("kalem", m))
+    monkeypatch.setattr(ai, "solve_image", sahte_coz)
+    ai.analyze(IMG, models=["m2", "m3", "m1"])
+    assert ilet == {"kalem": ["m2", "m3", "m1"], "vision": ["m2", "m3", "m1"]}

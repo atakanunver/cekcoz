@@ -9,6 +9,7 @@ düğmelerine ayrılmış (FLOOR).
 """
 import json
 import os
+import re
 import wave
 from pathlib import Path
 
@@ -78,6 +79,9 @@ class KalemSahnesi(Scene):
         self.hizli = False
         self.add(self.kalem)
         parcalar = []
+        if plan.get("ipucu") and plan.get("ipucu_ses"):
+            ipucu_metin = re.sub(r"\[/?en\]", "", str(plan["ipucu"]), flags=re.IGNORECASE).strip()
+            parcalar.append((klasor / plan["ipucu_ses"], [("baslik", "İpucu"), ("satir", ipucu_metin)]))
         for i, a in enumerate(plan["adimlar"], 1):
             isler = [("baslik", f"{i}. {a['baslik']}")] if a.get("baslik") else []
             isler += [("isaret", m) for m in a.get("isaretler", [])]

@@ -1,4 +1,5 @@
-"""mpv Lua'dan çağrılır: python geri_bildirim.py <job_id> [tur]. Çıkış kodu 0=başarılı, 1=hata."""
+"""mpv Lua'dan çağrılır: python geri_bildirim.py <job_id> [tur|durum]. Çıkış kodu 0=başarılı, 1=hata."""
+import json
 import logging
 import sys
 from pathlib import Path
@@ -13,11 +14,25 @@ def calistir(job_id, tur="yanlis", ayar=None, api=None):
     if api is None:
         ayar = ayar or dm.ayar_yukle()
         api = ac.Api(ayar["sunucu"], ayar["token"])
+    if tur == "durum":
+        veri = api.yayin_bilgi(job_id)
+        if not veri or veri.get("ok") is False:
+            return 1
+        cikti = {
+            "ok": True,
+            "tur": "begen",
+            "yayin_url": veri.get("yayin_url"),
+            "qr": veri.get("qr"),
+        }
+        print(json.dumps(cikti, ensure_ascii=False))
+        return 0
     try:
-        api.geri_bildirim(job_id, tur)
+        yanit = api.geri_bildirim(job_id, tur)
     except ac.ApiHata as e:
         log.warning("iş %s aşama=geri_bildirim hata=%s", job_id[:8], e.mesaj)
         return 1
+    if isinstance(yanit, dict):
+        print(json.dumps(yanit, ensure_ascii=False))
     log.info("iş %s aşama=geri_bildirim tür=%s gönderildi", job_id[:8], tur)
     return 0
 

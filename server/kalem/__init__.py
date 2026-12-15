@@ -33,16 +33,21 @@ class _Gorev:
             self.bitti.set()
 
 
-def baslat(image_path: Path) -> None:
+def baslat(image_path: Path, modeller: list[str] | None = None) -> None:
     from server.kalem import plan, satirlar
     _is.clear()
     _is["gorsel"] = Path(image_path)
-    _is["plan"] = _Gorev("plan", plan.plan_al, Path(image_path))
+    _is["modeller"] = modeller
+    _is["plan"] = _Gorev("plan", plan.plan_al, Path(image_path), modeller)
     _is["satirlar"] = _Gorev("satirlar", satirlar.oku, Path(image_path))
 
 
 def gorsel() -> Path | None:
     return _is.get("gorsel")
+
+
+def modeller() -> list[str] | None:
+    return _is.get("modeller")
 
 
 def bekle(ad: str, zaman_asimi: float):

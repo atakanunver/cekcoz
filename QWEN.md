@@ -6,7 +6,7 @@
 - Harita:
   - `server/api`: FastAPI uçları
   - `server/worker/processor.py`: vision, dogrulama, tts, render, mux aşamaları
-  - `server/ai/vision.py`: CLIProxy üzerinden LLM
+  - `server/ai/vision.py`: CLIProxy + `google/` doğrudan Gemini (`dhash` tekrar soruda model rotasyonu)
   - `server/tts/ema.py`, `edge.py`: seslendirme; `server/engines/`: manim ve slayt render
   - `server/kalem/`: kalem modu
 - Kurallar:

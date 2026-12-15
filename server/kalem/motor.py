@@ -46,7 +46,9 @@ def _plan_hazirla(solution: Solution, son: float) -> dict:
         if _kalan(son) < RENDER_PAYI + 60:
             raise KalemYok("sayısal hata, onarıma süre yok")
         with zaman.olc("kalem_onarim"):
-            plan = plan_mod.onar(kalem.gorsel(), plan, hatalar)
+            modeller = kalem.modeller()
+            plan = (plan_mod.onar(kalem.gorsel(), plan, hatalar, modeller) if modeller
+                    else plan_mod.onar(kalem.gorsel(), plan, hatalar))
         if plan is None or dogrula.sayisal_hatalar(plan):
             raise KalemYok("sayısal hata onarılamadı")
         uyum = dogrula.cevap_uyumu(plan["cevap"], solution.final_answer)
@@ -71,11 +73,15 @@ def _plan_kaydet(jid: str, ham: dict, hizali: dict) -> None:
 def _sesler(plan: dict, workdir: Path) -> None:
     ses = workdir / "ses"
     ses.mkdir(exist_ok=True)
+    ogeler = []
+    if plan.get("ipucu"):
+        ogeler.append((plan, "ipucu", "ipucu_ses"))
+    ogeler += [(a, "anlatim", "ses") for a in plan["adimlar"]] + [(plan, "cevap_anlatim", "cevap_ses")]
     with zaman.olc("tts"):
-        for oge, alan in [(a, "anlatim") for a in plan["adimlar"]] + [(plan, "cevap_anlatim")]:
+        for oge, alan, hedef in ogeler:
             ad = hashlib.sha1(oge[alan].encode("utf-8")).hexdigest()[:16] + ".wav"
             shutil.copyfile(synthesize(oge[alan]), ses / ad)
-            oge["ses" if alan == "anlatim" else "cevap_ses"] = f"ses/{ad}"
+            oge[hedef] = f"ses/{ad}"
 
 
 def render_kalem(solution: Solution, workdir: Path, son: float, jid: str | None = None) -> Path:
@@ -83,6 +89,8 @@ def render_kalem(solution: Solution, workdir: Path, son: float, jid: str | None 
     if gorsel is None or not gorsel.is_file():
         raise KalemYok("soru görseli yok")
     plan = _plan_hazirla(solution, son)
+    if not plan.get("ipucu") and solution.ipucu and solution.ipucu.strip():
+        plan["ipucu"] = solution.ipucu.strip()[:240].strip()
     kelimeler = kalem.bekle("satirlar", min(5, _kalan(son)))
     ham = copy.deepcopy(plan)
     zaman.RAPOR["kalem_hizalanan"] = satirlar.hizala(plan, kelimeler)
@@ -94,8 +102,9 @@ def render_kalem(solution: Solution, workdir: Path, son: float, jid: str | None 
     plan["_font"] = str(FONT)
     shutil.copyfile(HERE / "sahne.py", workdir / "sahne.py")
     (workdir / "plan.json").write_text(json.dumps(plan, ensure_ascii=False), encoding="utf-8")
-    n = len(plan["adimlar"]) + 1
-    basliklar = [a["baslik"] or f"Adım {i}" for i, a in enumerate(plan["adimlar"], 1)] + ["Cevap"]
+    ipucu_var = bool(plan.get("ipucu"))
+    n = (1 if ipucu_var else 0) + len(plan["adimlar"]) + 1
+    basliklar = (["İpucu"] if ipucu_var else []) + [a["baslik"] or f"Adım {i}" for i, a in enumerate(plan["adimlar"], 1)] + ["Cevap"]
     try:
         with zaman.olc("kalem_render"):
             parcalar = paralel.render_et(workdir / "sahne.py", "KalemSahnesi", workdir, list(range(1, n + 1)), son,

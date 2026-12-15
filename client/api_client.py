@@ -55,6 +55,13 @@ class Api:
     def geri_bildirim(self, job_id, tur="yanlis"):
         return self._istek("POST", f"/api/geri-bildirim/{job_id}", json={"tur": tur}).json()
 
+    def yayin_bilgi(self, job_id):
+        try:
+            d = self._istek("GET", f"/api/yayin/{job_id}").json()
+            return d if isinstance(d, dict) else None
+        except (ApiHata, ValueError):
+            return None
+
     def gecmis(self, tahta_id, limit=50):
         d = self._istek("GET", "/api/gecmis", params={"tahta_id": tahta_id, "limit": limit}).json()
         return d if isinstance(d, list) else []

@@ -14,7 +14,8 @@ from pydantic import BaseModel, ConfigDict, Field
 from server import database as db
 from server.config import get_settings
 from server.schemas import JobCreated, JobStatus
-from server.utils.files import jpeg_bytes
+from server.utils.files import dhash, jpeg_bytes
+from server.utils.qr import qr_matris
 
 log = logging.getLogger(__name__)
 MAX_SIDE = 8000
@@ -66,12 +67,13 @@ def coz(image: UploadFile = File(...), tahta_id: str | None = Form(None), istek_
             job_id = db.new_job_id()
             path = s.TEMP_DIR / "uploads" / f"{job_id}.png"
             im.save(path, "PNG")
+            gorsel_hash = dhash(path)
     except HTTPException:
         raise
     except (UnidentifiedImageError, OSError, SyntaxError, ValueError, Image.DecompressionBombError):
         raise HTTPException(400, "Görsel okunamadı")
     try:
-        db.create_job(job_id, str(path), tahta_id, istek_id)
+        db.create_job(job_id, str(path), tahta_id, istek_id, gorsel_hash)
     except sqlite3.IntegrityError:  # aynı istek_id eşzamanlı geldi
         path.unlink(missing_ok=True)
         old = db.get_by_istek(istek_id) if istek_id else None
@@ -109,7 +111,13 @@ def geri_bildirim(job_id: str, body: GeriBildirim):
     log.log(logging.WARNING if tur == "begenme" else logging.INFO,
             'GERI BILDIRIM job=%s tur=%s ders=%s model=%s cevap="%s"', job_id, tur,
             j["subject"] or meta.get("subject"), meta.get("model"), meta.get("final_answer"))
-    return {"ok": True, "tur": tur}
+    yanit: dict = {"ok": True, "tur": tur}
+    portal_url = get_settings().PORTAL_VIDEO_URL
+    if tur == "begen" and portal_url:
+        yayin_url = portal_url.replace("{job_id}", job_id)
+        yanit["yayin_url"] = yayin_url
+        yanit["qr"] = qr_matris(yayin_url)
+    return yanit
 
 
 @router.get("/gecmis")

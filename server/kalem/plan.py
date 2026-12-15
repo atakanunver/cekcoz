@@ -56,12 +56,13 @@ Her adım:
 
 Ayrıca:
 - "soru_kutusu": ana sorunun (şekil/paragraf, verilenler, soru kökü, şıklar) tamamını saran kutu; menü, başka soru vb. dışarıda.
+- "ipucu": öğrenciye son cevabı veya son işlemi VERMEDEN çözüm yolunu sezdirip yönlendiren 1 kısa, doğal Türkçe cümle (sesli okunacak; sembol yazma, [en]…[/en] kuralı geçerli)
 - "cevap": kısa cevap; şık varsa şık harfi ve metni: "C) installation" (uzun şıkta ilk birkaç kelime ve "…")
 - "cevap_kutusu": doğru şıkkın kutusu; şık YOKSA null
 - "cevap_anlatim": cevabı söyleyen tek cümle ([en]…[/en] kuralı burada da geçerli)
 
 Yalnız JSON ver:
-{"uygun":true,"ders":"","soru_kutusu":[...],"adimlar":[{"baslik":"","anlatim":"","isaretler":[],"yazi":[]}],"cevap":"","cevap_kutusu":null,"cevap_anlatim":""}"""
+{"uygun":true,"ders":"","soru_kutusu":[...],"ipucu":"","adimlar":[{"baslik":"","anlatim":"","isaretler":[],"yazi":[]}],"cevap":"","cevap_kutusu":null,"cevap_anlatim":""}"""
 
 ONARIM = """Planındaki kâğıt satırlarında şu sayısal eşitlikler TUTMUYOR:
 {hatalar}
@@ -135,11 +136,13 @@ def temizle(plan) -> dict | None:
             plan["soru_kutusu"] = [0, 0, 1000, 1000]
     if not _sayilar(plan.get("cevap_kutusu"), 4) or not re.match(r"\s*[A-E]\s*\)", str(plan["cevap"])):
         plan["cevap_kutusu"] = None  # şıksız soruda daire çizilmez
+    ipucu = plan.get("ipucu")
+    plan["ipucu"] = (ipucu.strip()[:240].strip() or None) if isinstance(ipucu, str) else None
     return plan
 
 
-def _iste(mesajlar: list[dict], baslangic: float) -> dict | None:
-    modeller = [m.strip() for m in get_settings().VISION_MODELS.split(",") if m.strip()]
+def _iste(mesajlar: list[dict], baslangic: float, modeller: list[str] | None = None) -> dict | None:
+    modeller = list(modeller) if modeller is not None else [m.strip() for m in get_settings().VISION_MODELS.split(",") if m.strip()]
     with httpx.Client(timeout=TIMEOUT) as client:
         for model in modeller:
             t = time.monotonic()
@@ -158,14 +161,14 @@ def _iste(mesajlar: list[dict], baslangic: float) -> dict | None:
     return None
 
 
-def plan_al(gorsel: Path) -> dict | None:
+def plan_al(gorsel: Path, modeller: list[str] | None = None) -> dict | None:
     uri = image_data_uri(gorsel)
     mesajlar = [{"role": "user", "content": [{"type": "text", "text": PROMPT},
                                              {"type": "image_url", "image_url": {"url": uri}}]}]
-    return _iste(mesajlar, time.monotonic())
+    return _iste(mesajlar, time.monotonic(), modeller)
 
 
-def onar(gorsel: Path, plan: dict, hatalar: list[str]) -> dict | None:
+def onar(gorsel: Path, plan: dict, hatalar: list[str], modeller: list[str] | None = None) -> dict | None:
     """Sayısal hataları bildirip düzeltilmiş planı ister (tek tur)."""
     eski = {k: v for k, v in plan.items() if not k.startswith("_")}
     mesajlar = [
@@ -174,4 +177,4 @@ def onar(gorsel: Path, plan: dict, hatalar: list[str]) -> dict | None:
         {"role": "assistant", "content": json.dumps(eski, ensure_ascii=False)},
         {"role": "user", "content": ONARIM.format(hatalar="\n".join(f"- {h}" for h in hatalar))},
     ]
-    return _iste(mesajlar, time.monotonic())
+    return _iste(mesajlar, time.monotonic(), modeller)

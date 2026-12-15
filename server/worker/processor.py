@@ -13,7 +13,7 @@ from server import database as db
 from server.config import get_settings
 from server.schemas import Solution
 from server.utils import zaman
-from server.utils.files import jpeg_bytes
+from server.utils.files import DHASH_ESIK, dhash, dhash_mesafe, jpeg_bytes
 
 log = logging.getLogger(__name__)
 
@@ -21,6 +21,7 @@ UNREADABLE_MSG = "Soru okunamadı, lütfen soruyu ekranda büyütüp tekrar dene
 NOT_READY_MSG = "Çözüm servisi hazır değil."
 GENERIC_MSG = "Çözüm hazırlanırken bir sorun oluştu, lütfen tekrar deneyin."
 MIN_CONFIDENCE = 0.6
+TEKRAR_PENCERE_SN = 30 * 60  # aynı tahtada bu süre içinde aynı soru tekrar gelirse sıradaki model denenir
 PROGRESS = {
     "image_analysis": 10, "classification": 25, "solution_planning": 35, "validation": 45,
     "voice_generation": 60, "video_render": 75, "final_validation": 95,
@@ -46,7 +47,7 @@ class Context:
     tts_engine: str
 
 
-def fake_analyze(image_path: Path) -> Solution:
+def fake_analyze(image_path: Path, models: list[str] | None = None) -> Solution:
     return Solution(
         subject="Matematik", topic="İkinci dereceden denklem", question="x^2 - 5x + 6 = 0",
         readable=True, confidence=0.95,
@@ -123,6 +124,36 @@ def _rapor(jid: str, toplam: float, hata_ad: str | None = None) -> dict:
     return sureler
 
 
+def _tekrar_modelleri(job: dict) -> list[str] | None:
+    """Son 30 dk'da aynı tahtadan benzer görselle gelen işler varsa kullanılmamış modelleri öne alan sıra döner."""
+    img = Path(job["image_path"])
+    try:
+        h = job.get("gorsel_hash") or (dhash(img) if img.is_file() else None)
+    except (OSError, ValueError):
+        return None
+    if not h:
+        return None
+    oncekiler = db.list_recent_tahta(job.get("tahta_id"), db.now_iso(-TEKRAR_PENCERE_SN), job["id"])
+    eslesen = [r for r in oncekiler if r.get("gorsel_hash") and dhash_mesafe(h, r["gorsel_hash"]) <= DHASH_ESIK]
+    if not eslesen:
+        return None
+    kullanilan = []
+    for r in eslesen:
+        try:
+            m = json.loads(r.get("meta_json") or "{}").get("model")
+        except ValueError:
+            m = None
+        if m:
+            kullanilan.append(m)
+    from server.ai.vision import model_sirala
+    modeller = [m.strip() for m in get_settings().VISION_MODELS.split(",") if m.strip()]
+    sirali = model_sirala(modeller, kullanilan, len(eslesen))
+    if sirali:
+        log.info("job %s aynı soru (%d. tekrar, önceki=%s) -> ilk model=%s",
+                 job["id"][:8], len(eslesen) + 1, kullanilan, sirali[0])
+    return sirali or None
+
+
 def process(job: dict, ctx: Context) -> tuple[Path, dict]:
     """Aşamaları çalıştırır; (OUTPUT_DIR/<id>.mp4, meta) döner. Hata: JobError, iptal: Cancelled."""
     s = get_settings()
@@ -134,8 +165,9 @@ def process(job: dict, ctx: Context) -> tuple[Path, dict]:
     try:
         _stage(jid, "image_analysis")
         t0 = time.monotonic()
+        modeller = _tekrar_modelleri(job)
         with zaman.olc("analiz"):
-            solution = ctx.analyze(Path(job["image_path"]))
+            solution = ctx.analyze(Path(job["image_path"]), models=modeller) if modeller else ctx.analyze(Path(job["image_path"]))
         if "vision" not in zaman.RAPOR:  # sahte/özel analyze alt süre bildirmedi
             zaman.RAPOR["vision"] = time.monotonic() - t0
         zaman.RAPOR["verified"] = solution.verification.verified
@@ -173,6 +205,8 @@ def process(job: dict, ctx: Context) -> tuple[Path, dict]:
             "resolution": info["resolution"], "tts_engine": ctx.tts_engine,
             "generation_sec": round(time.time() - started, 1), "sureler": sureler,
         }
+        if solution.ipucu:
+            meta["ipucu"] = solution.ipucu
         if zaman.RAPOR.get("model"):
             meta["model"] = zaman.RAPOR["model"]
         if zaman.RAPOR.get("render_yolu"):

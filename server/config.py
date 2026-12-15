@@ -46,6 +46,7 @@ class Settings:
     RETENTION_DAYS: int
     LOG_LEVEL: str
     CEKCOZ_FAKE: bool
+    PORTAL_VIDEO_URL: str
 
 
 @lru_cache
@@ -80,6 +81,7 @@ def get_settings() -> Settings:
         RETENTION_DAYS=int(get("RETENTION_DAYS", "7")),
         LOG_LEVEL=get("LOG_LEVEL", "INFO"),
         CEKCOZ_FAKE=get("CEKCOZ_FAKE", "0") == "1",
+        PORTAL_VIDEO_URL=get("PORTAL_VIDEO_URL", ""),
     )
     for d in (s.OUTPUT_DIR, s.TEMP_DIR / "uploads", s.LOG_DIR, s.DB_PATH.parent):
         d.mkdir(parents=True, exist_ok=True)

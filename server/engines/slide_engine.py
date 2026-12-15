@@ -108,9 +108,9 @@ def draw_block(draw, y: int, text: str, color: str, bold: bool, size: int, min_s
     return y
 
 
-def make_card(path: Path, solution: Solution, idx: int | None, verified: bool, soru: Image.Image | None = None) -> None:
-    """idx None -> son cevap kartı. Yerleşim: soru yoksa tam genişlik; geniş/kısa soru üstte tam genişlik +
-    çözüm altında; diğerleri soru sağ yarıda, çözüm sol yarıda. Hiçbir metin soru görselinin üstüne taşmaz."""
+def make_card(path: Path, solution: Solution, idx: int | str | None, verified: bool, soru: Image.Image | None = None) -> None:
+    """idx None -> son cevap kartı, "ipucu" -> ipucu kartı. Yerleşim: soru yoksa tam genişlik; geniş/kısa soru üstte
+    tam genişlik + çözüm altında; diğerleri soru sağ yarıda, çözüm sol yarıda. Hiçbir metin soru görselinin üstüne taşmaz."""
     img = Image.new("RGB", (W, H), BG)
     d = ImageDraw.Draw(img)
     n = len(solution.steps)
@@ -134,6 +134,10 @@ def make_card(path: Path, solution: Solution, idx: int | None, verified: bool, s
         y = draw_block(d, ust + 40, "Cevap", FG, True, 56, 40, 80, center=True, right=right, left=left)
         draw_block(d, y + 30, satirlara_bol(solution.final_answer), ACCENT, True, 80, 36, SAFE_H - y - 50,
                    center=True, right=right, left=left)
+    elif idx == "ipucu":
+        ipucu_metin = re.sub(r"\[/?en\]", "", solution.ipucu or "", flags=re.IGNORECASE).strip()
+        y = draw_block(d, ust, "İpucu", ACCENT, True, 56, 36, 90, right=right, left=left) + 28
+        draw_block(d, y, satirlara_bol(ipucu_metin), FG, False, 48, 28, SAFE_H - y - 20, right=right, left=left)
     else:
         st = solution.steps[idx]
         y = draw_block(d, ust, f"Adım {idx + 1}/{n}", MUTED, False, 30, 30, 40, right=right, left=left)
@@ -148,15 +152,17 @@ def render_slides(solution: Solution, workdir: Path) -> Path:
     workdir = Path(workdir)
     cards = workdir / "cards"
     cards.mkdir(parents=True, exist_ok=True)
-    texts = [s.narration for s in solution.steps] + [final_narration(solution)]
+    ipucu = (solution.ipucu or "").strip() or None
+    texts = ([ipucu] if ipucu else []) + [s.narration for s in solution.steps] + [final_narration(solution)]
+    kartlar: list[int | str | None] = (["ipucu"] if ipucu else []) + list(range(len(solution.steps))) + [None]
     with zaman.olc("tts"):
         wavs = [synthesize(t) for t in texts]
     durs = [audio_duration(w) + PAD for w in wavs]
     soru = soru_gorseli(workdir / "soru.jpg")
     lines = []
-    for i, dur in enumerate(durs):
+    for i, (dur, tur) in enumerate(zip(durs, kartlar)):
         png = cards / f"card_{i}.png"
-        make_card(png, solution, i if i < len(solution.steps) else None, solution.verification.verified, soru)
+        make_card(png, solution, tur, solution.verification.verified, soru)
         lines += [f"file '{png}'", f"duration {dur:.3f}"]
     lines.append(f"file '{cards / f'card_{len(durs) - 1}.png'}'")  # concat demuxer: son kare
     listfile = workdir / "cards.txt"
@@ -172,7 +178,7 @@ def render_slides(solution: Solution, workdir: Path) -> Path:
              "-filter_complex", fc, "-map", "0:v", "-map", "[aout]",
              "-c:v", "libx264", "-pix_fmt", "yuv420p", "-r", "30", "-preset", "veryfast", "-tune", "stillimage",
              "-c:a", "aac", "-ar", "48000", "-b:a", "128k", "-movflags", "+faststart", str(out)])
-        titles = [st.title for st in solution.steps] + ["Cevap"]
+        titles = (["İpucu"] if ipucu else []) + [st.title for st in solution.steps] + ["Cevap"]
         starts = [sum(durs[:i]) for i in range(len(durs))]
         add_chapters(out, [{"title": t, "start": st} for t, st in zip(titles, starts)])
     zaman.RAPOR["bolum"] = len(durs)

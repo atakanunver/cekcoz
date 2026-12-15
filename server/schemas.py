@@ -38,6 +38,7 @@ class Solution(BaseModel):
     confidence: float = Field(ge=0, le=1)
     steps: list[Step] = Field(min_length=1)
     final_answer: str
+    ipucu: str | None = None
     sympy_check: SympyCheck | None = None
     verification: Verification = Verification()
 

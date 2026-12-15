@@ -184,12 +184,29 @@ class CozumSahnesi(VoiceoverScene):
             self.add(notice)
         title = prev = expl = title_bg = prev_bg = None
         chapters = []
+        ipucu = (data.get("ipucu") or "").strip()
+        ofset = 1 if ipucu else 0
+        if ipucu and (not PARCA or PARCA <= 2):
+            atla(self, bool(PARCA) and 1 < PARCA)
+            ipucu_metin = re.sub(r"\[/?en\]", "", ipucu, flags=re.IGNORECASE).strip()
+            new_title = fit(Text("İpucu", font=FONT, font_size=52, color=ACCENT), max_w=FULL_W, max_h=0.9)
+            new_title.to_edge(UP, buff=TOP)
+            new_title_bg = yerlestir(new_title, new_title.get_y())
+            main = fit(wrapped(ipucu_metin, 44, width=48), max_h=4.3).move_to(RIGHT * CX + UP * 0.2)
+            chapters.append({"title": "İpucu", "start": round(self.renderer.time, 3)})
+            with self.voiceover(text=ipucu) as tracker:
+                rt = min(tracker.duration * 0.6, 2.5)
+                self.play(Write(new_title), *[FadeIn(b) for b in (new_title_bg,) if b is not None], run_time=min(rt, 1))
+                self.play(FadeIn(main), run_time=rt)
+            self.wait(1.5)
+            title, prev, title_bg = new_title, main, new_title_bg
         for i, st in enumerate(steps):
-            if PARCA and i + 1 > PARCA:
+            bolum = i + 1 + ofset
+            if PARCA and bolum > PARCA:
                 return
-            if PARCA and i + 1 < PARCA - 1:  # bu bölümün başında görünmez (bir sonraki adım siler): kurma
+            if PARCA and bolum < PARCA - 1:  # bu bölümün başında görünmez (bir sonraki adım siler): kurma
                 continue
-            atla(self, bool(PARCA) and i + 1 < PARCA)
+            atla(self, bool(PARCA) and bolum < PARCA)
             new_title = fit(Text(f"{i + 1}/{n}  {st['title']}", font=FONT, font_size=52, color=ACCENT),
                             max_w=FULL_W, max_h=0.9)
             new_title.to_edge(UP, buff=TOP)
@@ -249,7 +266,7 @@ class CozumSahnesi(VoiceoverScene):
                     self.play(FadeIn(extra), run_time=0.5)
             self.wait(1.5)
             title, expl, title_bg, prev_bg = new_title, extra, new_title_bg, main_bg
-        if PARCA and n + 1 > PARCA:  # son adımın bölümü cevabı çizmez; cevap ayrı bölüm
+        if PARCA and n + 1 + ofset > PARCA:  # son adımın bölümü cevabı çizmez; cevap ayrı bölüm
             return
         atla(self, False)
         chapters.append({"title": "Cevap", "start": round(self.renderer.time, 3)})

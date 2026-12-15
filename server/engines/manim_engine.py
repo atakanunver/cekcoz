@@ -33,9 +33,12 @@ def prepare(solution: Solution, workdir: Path) -> dict:
     voice = workdir / "voice"
     voice.mkdir(parents=True, exist_ok=True)
     data = solution.model_dump()
+    ipucu = (solution.ipucu or "").strip() or None
+    data["ipucu"] = ipucu
     data["final_narration"] = final_narration(solution)
+    texts = ([ipucu] if ipucu else []) + [s["narration"] for s in data["steps"]] + [data["final_narration"]]
     with zaman.olc("tts"):
-        for text in [s["narration"] for s in data["steps"]] + [data["final_narration"]]:
+        for text in texts:
             shutil.copyfile(synthesize(text), voice / f"{voice_key(text)}.wav")
     (workdir / "solution.json").write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
     for name in ("manim_template.py", "voice_service.py"):
@@ -65,14 +68,16 @@ def render_manim(solution: Solution, workdir: Path, budget: float | None = None)
         budget = get_settings().JOB_TIMEOUT - ANALYSIS_RESERVE
     deadline = time.monotonic() + budget
     data = prepare(solution, workdir)
-    n = len(data["steps"]) + 1  # adımlar + cevap; her biri ayrı süreçte paralel render edilir
+    ipucu_var = bool(data.get("ipucu"))
+    n = (1 if ipucu_var else 0) + len(data["steps"]) + 1  # (ipucu +) adımlar + cevap; her biri ayrı süreçte paralel render edilir
+    basliklar = (["İpucu"] if ipucu_var else []) + [s["title"] for s in data["steps"]] + ["Cevap"]
     try:
         tex = get_settings().DB_PATH.parent / "tex_onbellek"  # TEMP_DIR değil: temizlik orayı siler
         tex.mkdir(exist_ok=True)
         parcalar = paralel.render_et(workdir / "manim_template.py", "CozumSahnesi", workdir,
                                      list(range(1, n + 1)), deadline, env={"TEX_ONBELLEK": str(tex)})
         with zaman.olc("mux"):
-            out = paralel.birlestir(parcalar, [s["title"] for s in data["steps"]] + ["Cevap"], workdir)
+            out = paralel.birlestir(parcalar, basliklar, workdir)
             zaman.RAPOR["bolum"] = n
         zaman.RAPOR["render_yolu"] = "sablon"
         return out

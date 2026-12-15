@@ -96,7 +96,21 @@ def _try_model(client: httpx.Client, model: str, messages: list[dict]) -> Soluti
         raise _NextModel("geçersiz JSON (2 deneme)") from e
 
 
-def solve_image(image_path: Path, client: httpx.Client | None = None) -> tuple[Solution, str]:
+def model_sirala(modeller: list[str], kullanilan: list[str], tekrar: int = 0) -> list[str]:
+    """Aynı sorunun tekrarında daha önce kullanılmamış modelleri başa, kullanılmışları yedek olarak sona alır."""
+    if not modeller:
+        return []
+    gorulen = set(kullanilan)
+    taze = [m for m in modeller if m not in gorulen]
+    eski = [m for m in modeller if m in gorulen]
+    if taze and eski:
+        return taze + eski
+    k = tekrar % len(modeller)
+    return modeller[k:] + modeller[:k]
+
+
+def solve_image(image_path: Path, client: httpx.Client | None = None,
+                models: list[str] | None = None) -> tuple[Solution, str]:
     """(Solution, yanıt veren model). Hepsi düşerse JobError."""
     try:
         uri = image_data_uri(image_path)
@@ -109,7 +123,7 @@ def solve_image(image_path: Path, client: httpx.Client | None = None) -> tuple[S
             {"type": "image_url", "image_url": {"url": uri}},
         ]},
     ]
-    models = [m.strip() for m in get_settings().VISION_MODELS.split(",") if m.strip()]
+    models = list(models) if models is not None else [m.strip() for m in get_settings().VISION_MODELS.split(",") if m.strip()]
     own = client is None
     client = client or httpx.Client(timeout=TIMEOUT)
     failures = []
